@@ -1,0 +1,266 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../../lib/ui.js';
+import { generarEstructura, crearPlan } from '../entrenamiento/plan.js';
+import { ALUMNO, planCompleto } from '../pdf/test-utils.js';
+import { repo } from '../repo/index.js';
+import { guardarRegistroDe, guardarSesionesDe, sembrarPlan } from '../repo/test-utils.js';
+import { abrirCiclosDelAlumno } from './ciclosDelAlumno.js';
+import { abrirReporteDelCiclo } from './reporteVista.js';
+
+vi.mock('../pdf/generar.js', () => ({ generarPdfBlob: vi.fn() }));
+vi.mock('../pdf/paginasPdf.js', () => ({ dibujarPaginasPdf: vi.fn() }));
+
+let content;
+let alVolver;
+beforeEach(() => {
+  content = document.createElement('div');
+  document.body.appendChild(content);
+  alVolver = vi.fn();
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const $ = (selector) => content.querySelector(selector);
+const $$ = (selector) => [...content.querySelectorAll(selector)];
+const texto = (el) => el.textContent.replace(/\s+/g, ' ').trim();
+const esperar = () => new Promise((r) => setTimeout(r, 0));
+const hecha = (kg, reps = '8') => ({ kg, reps, done: true, skipped: false });
+const hecho = (fecha) => ({ fecha, terminadaEn: `${fecha}T20:00:00.000Z`, estado: 'hecha' });
+
+/** El plan de prueba (superserie A: Press banca + Remo, y Fondos) con la semana 2 igual a la 1 pero con ids propios. */
+function planDeDosSemanas() {
+  const plan = planCompleto({ superserie: false });
+  const copia = structuredClone(plan.weeks[0]);
+  copia.id = 'w2';
+  copia.name = 'Semana 2';
+  for (const dia of copia.days) {
+    dia.id += '-s2';
+    for (const bloque of dia.blocks) {
+      bloque.id += '-s2';
+      for (const ej of bloque.exercises) ej.id += '-s2';
+    }
+  }
+  plan.weeks[1] = copia;
+  return plan;
+}
+async function abrirReporte({ registro = {}, sesiones = {}, estado = 'activo', plan = planDeDosSemanas() } = {}) {
+  await sembrarPlan(ALUMNO.id, plan);
+  await guardarRegistroDe(ALUMNO.id, registro);
+  await guardarSesionesDe(ALUMNO.id, sesiones);
+  const [ciclo] = await repo.listarCiclos(ALUMNO.id);
+  await abrirReporteDelCiclo(content, ALUMNO, { ...ciclo, estado }, { alVolver });
+}
+const resumen = (clave) => texto($(`[data-resumen="${clave}"]`));
+
+describe('reporte del ciclo: encabezado', () => {
+  it('muestra el nombre del ciclo, el alumno, las fechas y el estado', async () => {
+    await abrirReporte();
+    expect($('[data-reporte-titulo]').textContent).toBe('Reporte del ciclo');
+    expect($('[data-reporte-ciclo]').textContent).toBe('Hipertrofia base');
+    expect(content.textContent).toContain('Franco Soria');
+    expect(content.textContent).toContain('19/10/2026');
+    expect(content.textContent).toContain('En curso');
+  });
+
+  it('un ciclo finalizado se marca como finalizado', async () => {
+    await abrirReporte({ estado: 'finalizado' });
+    expect(content.textContent).toContain('Finalizado');
+  });
+
+  it('«Volver» llama a quien abrió el reporte', async () => {
+    await abrirReporte();
+    $('[data-click="reporteVolver"]').click();
+    expect(alVolver).toHaveBeenCalledTimes(1);
+  });
+
+  it('el nombre del ciclo se muestra como texto, sin interpretar HTML', async () => {
+    await abrirReporte({ plan: { ...planDeDosSemanas(), macroName: '<img src=x onerror=alert(1)>' } });
+    expect($('[data-reporte-ciclo]').textContent).toBe('<img src=x onerror=alert(1)>');
+    expect($('img')).toBeNull();
+  });
+});
+
+describe('reporte del ciclo: resumen', () => {
+  it('sin actividad avisa que el alumno todavía no registró nada y muestra todo en cero', async () => {
+    await abrirReporte();
+    expect($('[data-sin-actividad]')).not.toBeNull();
+    expect(resumen('adherencia')).toContain('0 %');
+    expect(resumen('adherencia')).toContain('0 de 2 días');
+    expect($('[data-mejoras]')).toBeNull();
+  });
+
+  it('muestra la adherencia, las series hechas, los días no entrenados y las omitidas', async () => {
+    await abrirReporte({
+      registro: {
+        e1: { 1: hecha('60'), 2: hecha('60'), 3: hecha('60'), 4: { kg: '', reps: '', done: false, skipped: true } },
+        e3: { 1: hecha('20') },
+      },
+      sesiones: {
+        d1: hecho('2026-10-19'),
+        d2: { fecha: '2026-10-22', terminadaEn: '2026-10-22T20:00:00.000Z', estado: 'omitida' },
+      },
+    });
+    expect($('[data-sin-actividad]')).toBeNull();
+    // 2 semanas × (lunes con 3 ejercicios + jueves sin ejercicios) = 2 días con ejercicios
+    expect(resumen('adherencia')).toContain('50 %');
+    expect(resumen('adherencia')).toContain('1 de 2 días');
+    expect(resumen('series')).toContain('4 de 22');
+    expect(resumen('no-entrenados')).toContain('1');
+    expect(resumen('omitidas')).toContain('1');
+  });
+
+  it('con todo pendiente de terminar lo dice en los días no entrenados', async () => {
+    await abrirReporte();
+    expect(resumen('no-entrenados')).toContain('2 sin terminar');
+  });
+});
+
+describe('reporte del ciclo: semana por semana', () => {
+  it('muestra cada semana con sus series y el estado de cada día (con la fecha en que se entrenó)', async () => {
+    await abrirReporte({
+      registro: { e1: { 1: hecha('60'), 2: hecha('60') } },
+      sesiones: { d1: hecho('2026-11-02') },
+    });
+    const semanas = $$('[data-semana]');
+    expect(semanas).toHaveLength(2);
+    expect(texto(semanas[0])).toContain('Semana 1');
+    expect(texto(semanas[0].querySelector('[data-semana-series]'))).toBe('2 / 11 series');
+    expect(texto(semanas[0].querySelector('[data-dia-estado="hecho"]'))).toContain('2/11');
+    expect(texto(semanas[1].querySelector('[data-dia-estado="pendiente"]'))).toContain('Lunes');
+  });
+
+  it('un día no entrenado se marca distinto', async () => {
+    await abrirReporte({
+      sesiones: { d1: { fecha: '2026-11-04', terminadaEn: '2026-11-04T20:00:00.000Z', estado: 'omitida' } },
+    });
+    expect($('[data-dia-estado="omitido"]')).not.toBeNull();
+  });
+});
+
+describe('reporte del ciclo: carga por ejercicio', () => {
+  const registroConProgreso = {
+    e1: { 1: hecha('60'), 2: hecha('62.5') },
+    'e1-s2': { 1: hecha('65'), 2: hecha('67.5') },
+    e3: { 1: hecha('20') },
+  };
+  const tarjetaDe = (nombre) =>
+    $$('[data-ejercicio-reporte]').find((t) => t.querySelector('[data-ej-nombre]').textContent === nombre);
+
+  it('une las dos semanas de un ejercicio y muestra de qué peso a qué peso fue', async () => {
+    await abrirReporte({ registro: registroConProgreso });
+    const press = tarjetaDe('Press banca');
+    expect(texto(press.querySelector('[data-ej-peso]'))).toBe('62,5 kg → 67,5 kg');
+    expect(texto(press.querySelector('[data-ej-cambio]'))).toBe('+5 kg (+8 %)');
+    expect(texto(press.querySelector('[data-ej-detalle]'))).toContain('2 sesiones');
+    expect(texto(press.querySelector('[data-ej-detalle]'))).toContain('mejor 67,5 kg');
+  });
+
+  it('un ejercicio con una sola sesión no tiene comparación', async () => {
+    await abrirReporte({ registro: registroConProgreso });
+    const fondos = tarjetaDe('Fondos');
+    expect(texto(fondos.querySelector('[data-ej-peso]'))).toBe('20 kg');
+    expect(texto(fondos.querySelector('[data-ej-cambio]'))).toBe('Sin comparación');
+  });
+
+  it('un ejercicio sin nada hecho lo dice', async () => {
+    await abrirReporte({ registro: registroConProgreso });
+    expect(texto(tarjetaDe('Remo con barra').querySelector('[data-ej-peso]'))).toBe('Sin pesos registrados');
+  });
+
+  it('si bajó el peso se ve en rojo', async () => {
+    await abrirReporte({ registro: { e1: { 1: hecha('70') }, 'e1-s2': { 1: hecha('60') } } });
+    const cambio = tarjetaDe('Press banca').querySelector('[data-ej-cambio] span');
+    expect(cambio.textContent).toBe('-10 kg (-14 %)');
+    expect(cambio.className).toContain('text-red-300');
+  });
+
+  it('lo que más subió aparece destacado arriba, de mayor a menor', async () => {
+    await abrirReporte({
+      registro: {
+        e1: { 1: hecha('60') },
+        'e1-s2': { 1: hecha('66') },
+        e2: { 1: hecha('40') },
+        'e2-s2': { 1: hecha('50') },
+      },
+    });
+    const mejoras = $$('[data-mejora]').map((m) => texto(m));
+    expect(mejoras).toHaveLength(2);
+    expect(mejoras[0]).toContain('Remo con barra');
+    expect(mejoras[0]).toContain('+10 kg (+25 %)');
+    expect(mejoras[1]).toContain('Press banca');
+  });
+
+  it('sin ninguna mejora no hay bloque de destacados', async () => {
+    await abrirReporte({ registro: { e1: { 1: hecha('60') } } });
+    expect($('[data-mejoras]')).toBeNull();
+  });
+
+  it('un nombre con la lista de músculos se muestra corto y con el nombre completo al mantener apretado', async () => {
+    const plan = planDeDosSemanas();
+    plan.weeks[0].days[0].blocks[0].exercises[2].name = 'Fondos - Pecho, tríceps';
+    plan.weeks[1].days[0].blocks[0].exercises[2].name = 'Fondos - Pecho, tríceps';
+    await abrirReporte({ plan, registro: { e3: { 1: hecha('20') } } });
+    const nombre = $$('[data-ej-nombre]').find((n) => n.textContent === 'Fondos');
+    expect(nombre.title).toBe('Fondos - Pecho, tríceps');
+  });
+});
+
+describe('reporte del ciclo: secciones plegables y casos raros', () => {
+  it('las secciones se pliegan y se abren', async () => {
+    await abrirReporte();
+    const boton = $('[data-seccion="ejercicios"] [data-click="reporteSeccion"]');
+    const cuerpo = $('[data-seccion="ejercicios"] [data-seccion-cuerpo]');
+    expect(cuerpo.hidden).toBe(false);
+    boton.click();
+    expect(cuerpo.hidden).toBe(true);
+    expect(boton.getAttribute('aria-expanded')).toBe('false');
+    boton.click();
+    expect(cuerpo.hidden).toBe(false);
+  });
+
+  it('un ciclo sin días con ejercicios avisa que no hay nada para reportar', async () => {
+    await abrirReporte({ plan: { ...crearPlan({ fechaInicio: '2026-10-19' }), weeks: [] } });
+    expect(content.textContent).toContain('no hay nada para reportar');
+    expect($('[data-resumen]')).toBeNull();
+  });
+
+  it('si la base falla muestra el error en vez de quedarse cargando', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const falla = vi.spyOn(repo, 'cargarRegistroDelCiclo').mockRejectedValue(new Error('sin conexión'));
+    await sembrarPlan(ALUMNO.id, planDeDosSemanas());
+    const [ciclo] = await repo.listarCiclos(ALUMNO.id);
+    await abrirReporteDelCiclo(content, ALUMNO, ciclo, { alVolver });
+    expect(content.textContent).toContain('No se pudo armar el reporte: sin conexión');
+    expect(content.textContent).not.toContain('Calculando');
+    falla.mockRestore();
+    error.mockRestore();
+  });
+});
+
+describe('reporte del ciclo: desde la lista de ciclos del alumno', () => {
+  const abrirLista = () => abrirCiclosDelAlumno(content, ALUMNO, { alVolver, hoy: '2026-11-05' });
+
+  it('el botón Reporte abre el reporte de ese ciclo y Volver regresa a la lista', async () => {
+    const { id } = await repo.crearCiclo(
+      ALUMNO.id,
+      { ...generarEstructura(crearPlan({ fechaInicio: '2026-10-19' }), 1, 1), macroName: 'Mi ciclo' },
+      'finalizado',
+    );
+    await abrirLista();
+    $(`[data-click="cicloReporte"][data-id="${id}"]`).click();
+    await esperar();
+    await esperar();
+    expect($('[data-reporte-ciclo]').textContent).toBe('Mi ciclo');
+    $('[data-click="reporteVolver"]').click();
+    await esperar();
+    await esperar();
+    expect($(`[data-ciclo="${id}"]`)).not.toBeNull();
+  });
+
+  it('un borrador no tiene reporte', async () => {
+    const { id } = await repo.crearCiclo(ALUMNO.id, crearPlan({ fechaInicio: '2026-10-19' }), 'borrador');
+    await abrirLista();
+    expect($(`[data-click="cicloReporte"][data-id="${id}"]`)).toBeNull();
+  });
+});

@@ -82,8 +82,15 @@ describe('ciclos del alumno: lista', () => {
 
     const acciones = (id) => $$(`[data-ciclo="${id}"] [data-click]`).map((x) => x.dataset.click);
     expect(acciones(b.id)).toEqual(['cicloEditar', 'cicloVer', 'cicloMostrar', 'cicloEliminar']);
-    expect(acciones(a.id)).toEqual(['cicloEditar', 'cicloVer', 'cicloOcultar', 'cicloFinalizar', 'cicloEliminar']);
-    expect(acciones(f.id)).toEqual(['cicloEditar', 'cicloVer', 'cicloEliminar']);
+    expect(acciones(a.id)).toEqual([
+      'cicloEditar',
+      'cicloVer',
+      'cicloReporte',
+      'cicloOcultar',
+      'cicloFinalizar',
+      'cicloEliminar',
+    ]);
+    expect(acciones(f.id)).toEqual(['cicloEditar', 'cicloVer', 'cicloReporte', 'cicloEliminar']);
   });
 
   it('el nombre del ciclo se muestra como texto, sin interpretar HTML', async () => {

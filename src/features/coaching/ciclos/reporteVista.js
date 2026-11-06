@@ -1,0 +1,217 @@
+// Pantalla del reporte de un ciclo (la ve el coach desde la lista de ciclos del alumno): cuánto del plan hizo el
+// alumno (adherencia a los días y series), cómo fue semana por semana y cómo cambió el peso de cada ejercicio.
+// Pensada para el celular: tarjetas en vez de tablas y secciones plegables.
+import { registrarAcciones } from '../../../lib/acciones.js';
+import { escapeAttr as esc } from '../../../lib/dom.js';
+import { nombreDelAlumno } from '../pdf/alumno.js';
+import { repo } from '../repo/index.js';
+import { rangoDelPlan } from '../entrenamiento/plan.js';
+import { calcularReporte, mayoresMejoras } from './reporte.js';
+
+/** Qué hacer al tocar «Volver»; lo define quien abre la pantalla. */
+let alVolverActual = null;
+
+const ESTADOS = {
+  activo: { etiqueta: 'En curso', clase: 'border-emerald-700 text-emerald-300 bg-emerald-950/40' },
+  finalizado: { etiqueta: 'Finalizado', clase: 'border-sky-800 text-sky-300 bg-sky-950/40' },
+  borrador: { etiqueta: 'Borrador', clase: 'border-gray-600 text-gray-300 bg-black' },
+};
+
+/**
+ * Muestra el reporte del ciclo dentro de `content`.
+ * @param {HTMLElement} content
+ * @param {{ id: string, name?: string, email?: string }} alumno
+ * @param {{ id: string, estado: string, plan: object }} ciclo
+ * @param {{ alVolver: () => void }} opciones
+ */
+export async function abrirReporteDelCiclo(content, alumno, ciclo, { alVolver }) {
+  alVolverActual = alVolver;
+  content.innerHTML = '<p class="text-sm text-gray-400 text-center py-10">Calculando el reporte…</p>';
+  let reporte;
+  try {
+    const [registro, sesiones] = await Promise.all([
+      repo.cargarRegistroDelCiclo(ciclo.id),
+      repo.cargarSesionesDelCiclo(ciclo.id),
+    ]);
+    reporte = calcularReporte(ciclo.plan, registro, sesiones);
+  } catch (error) {
+    console.error('No se pudo armar el reporte', error);
+    content.innerHTML = `${dibujarEncabezado(alumno, ciclo)}<p class="text-sm text-red-300">No se pudo armar el reporte: ${esc(error.message)}</p>`;
+    return;
+  }
+  content.innerHTML = `
+    <div class="space-y-4 pb-24">
+      ${dibujarEncabezado(alumno, ciclo)}
+      ${reporte.dias.total === 0 ? dibujarSinDias() : dibujarReporte(reporte)}
+    </div>`;
+}
+
+const diaYMes = (fecha) => {
+  const [, mes, dia] = fecha.split('-');
+  return `${Number(dia)}/${Number(mes)}`;
+};
+const kg = (n) => `${String(n).replace('.', ',')} kg`;
+
+function dibujarEncabezado(alumno, ciclo) {
+  const rango = rangoDelPlan(ciclo.plan);
+  const estado = ESTADOS[ciclo.estado] ?? ESTADOS.borrador;
+  return `
+    <div class="flex items-center gap-3">
+      <button data-click="reporteVolver" class="w-10 h-10 shrink-0 inline-flex items-center justify-center text-gray-400 hover:text-neonRed" title="Volver" aria-label="Volver">
+        <i class="fa-solid fa-arrow-left"></i>
+      </button>
+      <div class="flex-1 min-w-0">
+        <h2 data-reporte-titulo class="text-lg font-black text-white uppercase tracking-wide">Reporte del ciclo</h2>
+        <p data-reporte-ciclo class="text-sm font-bold text-gray-200 break-words">${esc(ciclo.plan.macroName)}</p>
+        <p class="text-xs text-gray-400">${esc(nombreDelAlumno(alumno))}${rango ? ` · ${esc(rango.inicio)} – ${esc(rango.fin)}` : ''}</p>
+      </div>
+      <span class="shrink-0 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded border ${estado.clase}">${estado.etiqueta}</span>
+    </div>`;
+}
+
+const dibujarSinDias = () =>
+  '<div class="bg-cyberCard p-5 rounded-xl border border-gray-800 text-center text-sm text-gray-400">Este ciclo todavía no tiene días con ejercicios, así que no hay nada para reportar.</div>';
+
+function dibujarReporte(r) {
+  const sinActividad = r.dias.hechos === 0 && r.dias.omitidos === 0 && r.series.hechas === 0;
+  return `
+    ${sinActividad ? '<p data-sin-actividad class="bg-cyberCard p-4 rounded-xl border border-gray-800 text-sm text-gray-400">El alumno todavía no registró entrenamientos en este ciclo.</p>' : ''}
+    ${dibujarResumen(r)}
+    ${dibujarMejoras(r)}
+    ${seccion('semanas', 'Semana por semana', dibujarSemanas(r), true)}
+    ${seccion('ejercicios', 'Carga por ejercicio', dibujarEjercicios(r), true)}
+  `;
+}
+
+function baldosa(clave, titulo, principal, detalle, color) {
+  return `
+    <div data-resumen="${clave}" class="bg-cyberCard rounded-xl border border-gray-800 p-3">
+      <p class="text-[10px] uppercase font-bold ${color}">${titulo}</p>
+      <p class="text-2xl font-black text-white">${principal}</p>
+      <p class="text-[11px] text-gray-400">${detalle}</p>
+    </div>`;
+}
+
+const pct = (n) => (n === null ? '—' : `${n} %`);
+
+function dibujarResumen({ dias, series }) {
+  return `
+    <div class="grid grid-cols-2 gap-2">
+      ${baldosa('adherencia', 'Adherencia', pct(dias.pct), `${dias.hechos} de ${dias.total} días entrenados`, 'text-emerald-300')}
+      ${baldosa('series', 'Series hechas', pct(series.pct), `${series.hechas} de ${series.total}`, 'text-sky-300')}
+      ${baldosa('no-entrenados', 'Días no entrenados', String(dias.omitidos), dias.pendientes ? `${dias.pendientes} sin terminar` : 'Ningún día pendiente', 'text-red-300')}
+      ${baldosa('omitidas', 'Series omitidas', String(series.omitidas), `${series.pendientes} sin hacer`, 'text-amber-300')}
+    </div>`;
+}
+
+function dibujarMejoras({ ejercicios }) {
+  const mejoras = mayoresMejoras(ejercicios);
+  if (!mejoras.length) return '';
+  return `
+    <div data-mejoras class="bg-cyberCard rounded-xl border border-emerald-900 p-4 space-y-2">
+      <p class="text-[10px] uppercase font-bold text-emerald-300"><i class="fa-solid fa-arrow-trend-up mr-1"></i>Lo que más subió</p>
+      ${mejoras
+        .map(
+          (e) => `
+        <div data-mejora class="flex items-center justify-between gap-3">
+          <p class="text-sm font-bold text-white min-w-0 break-words">${esc(nombreCorto(e.nombre))}</p>
+          <p class="shrink-0 text-sm font-black text-emerald-300">+${kg(e.cambioKg)} <span class="text-xs">(+${e.cambioPct} %)</span></p>
+        </div>`,
+        )
+        .join('')}
+    </div>`;
+}
+
+/** El nombre sin la lista de músculos que suele venir después del guion. */
+const nombreCorto = (nombre) => nombre.split(' - ')[0].trim() || nombre;
+
+const CLASE_DIA = {
+  hecho: 'border-emerald-700 text-emerald-300 bg-emerald-950/30',
+  omitido: 'border-red-900 text-red-300 bg-red-950/30',
+  pendiente: 'border-gray-700 text-gray-500 bg-black',
+};
+const ICONO_DIA = { hecho: 'fa-check', omitido: 'fa-xmark', pendiente: 'fa-minus' };
+
+function dibujarSemanas({ semanas }) {
+  return `<div class="space-y-3">${semanas
+    .map((s, i) => {
+      const porc = s.series.total ? Math.round((s.series.hechas / s.series.total) * 100) : 0;
+      return `
+      <div data-semana="${i}" class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-sm font-bold text-white">${esc(s.nombre)}</p>
+          <p data-semana-series class="text-[11px] text-gray-400">${s.series.hechas} / ${s.series.total} series</p>
+        </div>
+        <div class="h-1.5 bg-gray-800 rounded overflow-hidden"><div class="h-1.5 bg-emerald-500" style="width: ${porc}%"></div></div>
+        ${
+          s.dias.length
+            ? `<div class="flex flex-wrap gap-1.5">${s.dias
+                .map(
+                  (d) => `
+          <span data-dia-estado="${d.estado}" class="text-[11px] font-bold px-2 py-1 rounded-lg border ${CLASE_DIA[d.estado]}"><i class="fa-solid ${ICONO_DIA[d.estado]} mr-1"></i>${esc(d.nombre)}${d.fecha ? ` · ${esc(diaYMes(d.fecha))}` : ''}</span>`,
+                )
+                .join('')}</div>`
+            : '<p class="text-[11px] text-gray-500 italic">Sin días con ejercicios.</p>'
+        }
+      </div>`;
+    })
+    .join('')}</div>`;
+}
+
+function dibujarEjercicios({ ejercicios }) {
+  if (!ejercicios.length) return '<p class="text-xs text-gray-500">No hay ejercicios en este ciclo.</p>';
+  return `
+    <div class="space-y-2">
+      ${ejercicios.map(dibujarEjercicio).join('')}
+      <p class="text-[10px] text-gray-500">Cada sesión se compara por su peso más alto. El volumen es kg × repeticiones de las series hechas (no cuenta las que son por tiempo).</p>
+    </div>`;
+}
+
+function dibujarEjercicio(e) {
+  let cambio = '<span class="text-gray-500">Sin comparación</span>';
+  if (e.cambioKg !== null) {
+    const signo = e.cambioKg > 0 ? '+' : '';
+    const color = e.cambioKg > 0 ? 'text-emerald-300' : e.cambioKg < 0 ? 'text-red-300' : 'text-gray-300';
+    cambio = `<span class="${color}">${signo}${kg(e.cambioKg)} (${signo}${e.cambioPct} %)</span>`;
+  }
+  const peso =
+    e.primero === null
+      ? 'Sin pesos registrados'
+      : e.primero === e.ultimo && e.sesiones < 2
+        ? kg(e.primero)
+        : `${kg(e.primero)} → ${kg(e.ultimo)}`;
+  return `
+    <div data-ejercicio-reporte class="bg-black/40 rounded-lg border border-gray-800 p-3 space-y-1">
+      <p data-ej-nombre title="${esc(e.nombre)}" class="text-sm font-bold text-white break-words">${esc(nombreCorto(e.nombre))}</p>
+      <div class="flex items-center justify-between gap-2 text-xs">
+        <span data-ej-peso class="text-gray-200">${peso}</span>
+        <span data-ej-cambio class="font-black">${cambio}</span>
+      </div>
+      <p data-ej-detalle class="text-[11px] text-gray-400">${e.sesiones} ${e.sesiones === 1 ? 'sesión' : 'sesiones'} · ${e.seriesHechas} ${e.seriesHechas === 1 ? 'serie hecha' : 'series hechas'}${e.mejor !== null ? ` · mejor ${kg(e.mejor)}` : ''}${e.volumen > 0 ? ` · volumen ${Math.round(e.volumen).toLocaleString('es-AR')} kg` : ''}</p>
+    </div>`;
+}
+
+function seccion(id, titulo, cuerpo, abierta) {
+  return `
+    <section data-seccion="${id}" class="bg-cyberCard rounded-xl border border-gray-800 overflow-clip">
+      <button type="button" data-click="reporteSeccion" aria-expanded="${abierta}" class="w-full flex items-center gap-3 px-4 py-3 min-h-14 text-left">
+        <h3 class="flex-1 font-bold text-neonRed uppercase tracking-wide text-sm">${titulo}</h3>
+        <i data-chevron class="fa-solid fa-chevron-down text-gray-400 transition-transform ${abierta ? 'rotate-180' : ''}"></i>
+      </button>
+      <div data-seccion-cuerpo ${abierta ? '' : 'hidden'} class="p-4 border-t border-gray-800">${cuerpo}</div>
+    </section>`;
+}
+
+function alternarSeccion(boton) {
+  const sec = boton.closest('[data-seccion]');
+  const cuerpo = sec.querySelector('[data-seccion-cuerpo]');
+  const abrir = cuerpo.hidden;
+  cuerpo.hidden = !abrir;
+  boton.setAttribute('aria-expanded', String(abrir));
+  sec.querySelector('[data-chevron]').classList.toggle('rotate-180', abrir);
+}
+
+registrarAcciones({
+  reporteVolver: () => alVolverActual?.(),
+  reporteSeccion: (el) => alternarSeccion(el),
+});
