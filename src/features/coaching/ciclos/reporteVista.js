@@ -6,10 +6,13 @@ import { escapeAttr as esc } from '../../../lib/dom.js';
 import { nombreDelAlumno } from '../pdf/alumno.js';
 import { repo } from '../repo/index.js';
 import { rangoDelPlan } from '../entrenamiento/plan.js';
+import { mostrarPdfReporte } from './mostrarPdfReporte.js';
 import { calcularReporte, mayoresMejoras } from './reporte.js';
 
 /** Qué hacer al tocar «Volver»; lo define quien abre la pantalla. */
 let alVolverActual = null;
+/** Baja en PDF el reporte que se está mirando. */
+let pdfActual = null;
 
 const ESTADOS = {
   activo: { etiqueta: 'En curso', clase: 'border-emerald-700 text-emerald-300 bg-emerald-950/40' },
@@ -22,10 +25,11 @@ const ESTADOS = {
  * @param {HTMLElement} content
  * @param {{ id: string, name?: string, email?: string }} alumno
  * @param {{ id: string, estado: string, plan: object }} ciclo
- * @param {{ alVolver: () => void }} opciones
+ * @param {{ alVolver: () => void, pdf?: typeof mostrarPdfReporte }} opciones  pdf se puede reemplazar en los tests
  */
-export async function abrirReporteDelCiclo(content, alumno, ciclo, { alVolver }) {
+export async function abrirReporteDelCiclo(content, alumno, ciclo, { alVolver, pdf = mostrarPdfReporte }) {
   alVolverActual = alVolver;
+  pdfActual = null;
   content.innerHTML = '<p class="text-sm text-gray-400 text-center py-10">Calculando el reporte…</p>';
   let reporte;
   try {
@@ -34,6 +38,7 @@ export async function abrirReporteDelCiclo(content, alumno, ciclo, { alVolver })
       repo.cargarSesionesDelCiclo(ciclo.id),
     ]);
     reporte = calcularReporte(ciclo.plan, registro, sesiones);
+    pdfActual = () => pdf(ciclo.plan, alumno, reporte, { estado: ciclo.estado });
   } catch (error) {
     console.error('No se pudo armar el reporte', error);
     content.innerHTML = `${dibujarEncabezado(alumno, ciclo)}<p class="text-sm text-red-300">No se pudo armar el reporte: ${esc(error.message)}</p>`;
@@ -41,7 +46,7 @@ export async function abrirReporteDelCiclo(content, alumno, ciclo, { alVolver })
   }
   content.innerHTML = `
     <div class="space-y-4 pb-24">
-      ${dibujarEncabezado(alumno, ciclo)}
+      ${dibujarEncabezado(alumno, ciclo, reporte.dias.total > 0)}
       ${reporte.dias.total === 0 ? dibujarSinDias() : dibujarReporte(reporte)}
     </div>`;
 }
@@ -52,7 +57,7 @@ const diaYMes = (fecha) => {
 };
 const kg = (n) => `${String(n).replace('.', ',')} kg`;
 
-function dibujarEncabezado(alumno, ciclo) {
+function dibujarEncabezado(alumno, ciclo, conPdf = false) {
   const rango = rangoDelPlan(ciclo.plan);
   const estado = ESTADOS[ciclo.estado] ?? ESTADOS.borrador;
   return `
@@ -66,7 +71,8 @@ function dibujarEncabezado(alumno, ciclo) {
         <p class="text-xs text-gray-400">${esc(nombreDelAlumno(alumno))}${rango ? ` · ${esc(rango.inicio)} – ${esc(rango.fin)}` : ''}</p>
       </div>
       <span class="shrink-0 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded border ${estado.clase}">${estado.etiqueta}</span>
-    </div>`;
+    </div>
+    ${conPdf ? '<button data-click="reportePdf" class="w-full min-h-11 neon-glow-button text-white rounded-lg text-xs font-bold uppercase tracking-wider"><i class="fa-solid fa-file-pdf mr-1.5"></i>Exportar a PDF</button>' : ''}`;
 }
 
 const dibujarSinDias = () =>
@@ -97,10 +103,10 @@ const pct = (n) => (n === null ? '—' : `${n} %`);
 function dibujarResumen({ dias, series }) {
   return `
     <div class="grid grid-cols-2 gap-2">
-      ${baldosa('adherencia', 'Adherencia', pct(dias.pct), `${dias.hechos} de ${dias.total} días entrenados`, 'text-emerald-300')}
-      ${baldosa('series', 'Series hechas', pct(series.pct), `${series.hechas} de ${series.total}`, 'text-sky-300')}
-      ${baldosa('no-entrenados', 'Días no entrenados', String(dias.omitidos), dias.pendientes ? `${dias.pendientes} sin terminar` : 'Ningún día pendiente', 'text-red-300')}
-      ${baldosa('omitidas', 'Series omitidas', String(series.omitidas), `${series.pendientes} sin hacer`, 'text-amber-300')}
+      ${baldosa('adherencia', 'Adherencia', pct(dias.pct), `${dias.hechos} de ${dias.total} días entrenados${dias.pendientes ? ` · ${dias.pendientes} ${dias.pendientes === 1 ? 'pendiente' : 'pendientes'}` : ''}`, 'text-emerald-300')}
+      ${baldosa('series', 'Series hechas', pct(series.pct), `${series.hechas} de ${series.total}${series.pendientes ? ` · ${series.pendientes} pendientes` : ''}`, 'text-sky-300')}
+      ${baldosa('no-entrenados', 'Días no entrenados', String(dias.omitidos), dias.omitidos ? (dias.omitidos === 1 ? 'Marcado como no entrenado' : 'Marcados como no entrenados') : 'Ninguno', 'text-red-300')}
+      ${baldosa('omitidas', 'Series omitidas', String(series.omitidas), series.omitidas ? 'Marcadas como no hechas' : 'Ninguna', 'text-amber-300')}
     </div>`;
 }
 
@@ -213,5 +219,6 @@ function alternarSeccion(boton) {
 
 registrarAcciones({
   reporteVolver: () => alVolverActual?.(),
+  reportePdf: () => pdfActual?.(),
   reporteSeccion: (el) => alternarSeccion(el),
 });

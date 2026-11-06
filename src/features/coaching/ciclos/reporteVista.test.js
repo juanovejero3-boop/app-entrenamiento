@@ -98,7 +98,7 @@ describe('reporte del ciclo: resumen', () => {
       },
       sesiones: {
         d1: hecho('2026-10-19'),
-        d2: { fecha: '2026-10-22', terminadaEn: '2026-10-22T20:00:00.000Z', estado: 'omitida' },
+        'd1-s2': { fecha: '2026-10-22', terminadaEn: '2026-10-22T20:00:00.000Z', estado: 'omitida' },
       },
     });
     expect($('[data-sin-actividad]')).toBeNull();
@@ -110,9 +110,11 @@ describe('reporte del ciclo: resumen', () => {
     expect(resumen('omitidas')).toContain('1');
   });
 
-  it('con todo pendiente de terminar lo dice en los días no entrenados', async () => {
+  it('lo que todavía no se terminó se cuenta como pendiente en la adherencia, no como no entrenado', async () => {
     await abrirReporte();
-    expect(resumen('no-entrenados')).toContain('2 sin terminar');
+    expect(resumen('adherencia')).toContain('2 pendientes');
+    expect(resumen('no-entrenados')).not.toContain('pendiente'); // lo pendiente no es lo mismo que lo no entrenado
+    expect(resumen('no-entrenados')).toContain('Ninguno');
   });
 });
 
@@ -262,5 +264,27 @@ describe('reporte del ciclo: desde la lista de ciclos del alumno', () => {
     const { id } = await repo.crearCiclo(ALUMNO.id, crearPlan({ fechaInicio: '2026-10-19' }), 'borrador');
     await abrirLista();
     expect($(`[data-click="cicloReporte"][data-id="${id}"]`)).toBeNull();
+  });
+});
+
+describe('reporte del ciclo: exportar a PDF', () => {
+  it('el botón genera el PDF con el plan, el alumno, el reporte y el estado del ciclo', async () => {
+    const pdf = vi.fn();
+    await sembrarPlan(ALUMNO.id, planDeDosSemanas());
+    await guardarRegistroDe(ALUMNO.id, { e1: { 1: hecha('60') } });
+    const [ciclo] = await repo.listarCiclos(ALUMNO.id);
+    await abrirReporteDelCiclo(content, ALUMNO, { ...ciclo, estado: 'finalizado' }, { alVolver, pdf });
+    $('[data-click="reportePdf"]').click();
+    expect(pdf).toHaveBeenCalledTimes(1);
+    const [plan, alumno, reporte, opciones] = pdf.mock.calls[0];
+    expect(plan.macroName).toBe('Hipertrofia base');
+    expect(alumno).toEqual(ALUMNO);
+    expect(reporte.series.hechas).toBe(1);
+    expect(opciones).toEqual({ estado: 'finalizado' });
+  });
+
+  it('un ciclo sin días con ejercicios no ofrece el PDF', async () => {
+    await abrirReporte({ plan: { ...crearPlan({ fechaInicio: '2026-10-19' }), weeks: [] } });
+    expect($('[data-click="reportePdf"]')).toBeNull();
   });
 });
