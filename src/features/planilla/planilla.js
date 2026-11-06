@@ -7,6 +7,7 @@ import { state } from '../../state.js';
 import { loadAdminData } from '../admin/admin.js';
 import { abrirPlanesDelAlumno } from '../coaching/alumno/planesDelAlumno.js';
 import { abrirCiclosDelAlumno } from '../coaching/ciclos/ciclosDelAlumno.js';
+import { abrirReporteDelCiclo } from '../coaching/ciclos/reporteVista.js';
 import { abrirPlanDeAlimentacion, tienePlanDeAlimentacion } from '../nutricion/planDeAlimentacion.js';
 import { repoNutricion } from '../nutricion/repoLocal.js';
 
@@ -32,7 +33,11 @@ async function montarMiPlan(content) {
   const seccion = content.querySelector('[data-mi-plan]');
   let hayPlan = false;
   try {
-    hayPlan = await abrirPlanesDelAlumno(seccion.querySelector('[data-mi-plan-contenido]'), state.userProfile);
+    hayPlan = await abrirPlanesDelAlumno(seccion.querySelector('[data-mi-plan-contenido]'), state.userProfile, {
+      // El alumno ve el reporte de un ciclo solo cuando ya está finalizado; «Volver» regresa a su Planilla
+      alVerReporte: (ciclo) =>
+        abrirReporteDelCiclo(content, state.userProfile, ciclo, { alVolver: () => renderTabEntrenamiento(content) }),
+    });
   } catch (error) {
     console.error('No se pudo cargar el plan propio', error); // la planilla de siempre se muestra igual
   }

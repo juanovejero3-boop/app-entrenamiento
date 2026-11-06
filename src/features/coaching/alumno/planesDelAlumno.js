@@ -14,8 +14,12 @@ const contextos = new WeakMap();
  * Muestra los planes del alumno dentro de `content`.
  * @param {HTMLElement} content
  * @param {{ id: string, name?: string, email?: string }} alumno
- * @param {{ soloLectura?: boolean, alVolver?: (() => void) | null, hoy?: string }} [opciones]
- *   las mismas que `abrirPlanAlumno` (menos `cicloId`).
+ * @param {{
+ *   soloLectura?: boolean, alVolver?: (() => void) | null, hoy?: string,
+ *   alVerReporte?: ((ciclo: import('../repo/supabase.js').Ciclo) => void) | null
+ * }} [opciones]
+ *   las mismas que `abrirPlanAlumno` (menos `cicloId`), y `alVerReporte`: qué hacer al tocar «Ver mi reporte» en un
+ *   ciclo finalizado (solo lo ve el alumno, no el coach en modo lectura; el ciclo en curso nunca lo tiene).
  * @returns {Promise<boolean>} si hay algo para mostrar (un plan activo o ciclos anteriores)
  */
 export async function abrirPlanesDelAlumno(content, alumno, opciones = {}) {
@@ -26,11 +30,13 @@ export async function abrirPlanesDelAlumno(content, alumno, opciones = {}) {
   const plegarActivo = Boolean(activo?.plan.weeks.length) && !opciones.soloLectura && !opciones.alVolver;
 
   content.dataset.planesAlumno = 'true';
-  contextos.set(content, { alumno, hoy: opciones.hoy });
+  // El reporte lo ve el alumno solo cuando el ciclo ya terminó (el coach lo ve desde la lista de ciclos, en cualquier momento)
+  const alVerReporte = opciones.soloLectura ? null : (opciones.alVerReporte ?? null);
+  contextos.set(content, { alumno, hoy: opciones.hoy, alVerReporte, anteriores });
   content.innerHTML = `
     <div class="space-y-6">
       ${dibujarActivo(activo, plegarActivo)}
-      ${anteriores.length ? dibujarAnteriores(anteriores) : ''}
+      ${anteriores.length ? dibujarAnteriores(anteriores, Boolean(alVerReporte)) : ''}
     </div>
   `;
   const hayPlan = await abrirPlanAlumno(content.querySelector('[data-plan-activo]'), alumno, {
@@ -56,7 +62,7 @@ function dibujarActivo(activo, plegado) {
   `;
 }
 
-function dibujarAnteriores(anteriores) {
+function dibujarAnteriores(anteriores, conReporte) {
   return `
     <section data-ciclos-anteriores class="space-y-2">
       <h3 class="text-[11px] font-black uppercase tracking-wider text-gray-400">Ciclos anteriores</h3>
@@ -69,6 +75,11 @@ function dibujarAnteriores(anteriores) {
             <i class="fa-solid fa-chevron-down text-gray-300 transition"></i>
           </button>
           <div data-ciclo-anterior-contenido hidden class="p-3 pt-0"></div>
+          ${
+            conReporte
+              ? `<div class="px-3 pb-3"><button data-click="historialReporte" data-id="${esc(c.id)}" class="w-full min-h-11 rounded-lg text-xs font-bold uppercase tracking-wider border border-neonRed text-neonRed hover:bg-red-950 transition"><i class="fa-solid fa-chart-line mr-1.5"></i>Ver mi reporte</button></div>`
+              : ''
+          }
         </div>`,
         )
         .join('')}
@@ -103,6 +114,14 @@ async function alternar(boton) {
   }
 }
 
+/** Abre el reporte de un ciclo finalizado (lo resuelve quien armó la pantalla). */
+function verReporte(boton) {
+  const contexto = contextos.get(boton.closest('[data-planes-alumno]'));
+  const ciclo = contexto?.anteriores.find((c) => c.id === boton.dataset.id);
+  if (ciclo) contexto.alVerReporte?.(ciclo);
+}
+
 registrarAcciones({
   historialAlternar: (el) => alternar(el),
+  historialReporte: (el) => verReporte(el),
 });
