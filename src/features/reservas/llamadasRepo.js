@@ -177,7 +177,11 @@ export function crearRepoLlamadas(cliente) {
     async agendar(id) {
       const { data, error } = await cliente.functions.invoke('agendar-llamada', { body: { id } });
       if (error) throw new Error(await mensajeDeError(error));
-      return { estado: data?.estado ?? 'error', error: data?.error ?? '' };
+      return {
+        estado: data?.estado ?? 'error',
+        error: data?.error ?? '',
+        ...(data?.meet ? { meet: data.meet } : {}),
+      };
     },
 
     /**

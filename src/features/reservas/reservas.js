@@ -423,6 +423,7 @@ window.confirmAppBooking = async function (e) {
     email: turno.email,
     telefono: turno.telefono,
     enCalendario: calendario?.estado === 'agendado',
+    meet: calendario?.meet || '',
   };
 
   bookingStep = 4;

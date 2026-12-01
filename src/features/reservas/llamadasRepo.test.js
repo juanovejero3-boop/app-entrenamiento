@@ -61,6 +61,18 @@ describe('repo de llamadas', () => {
     expect(insertados[0].id).toBe('b1');
   });
 
+  it('agendar devuelve también el Meet que creó el script', async () => {
+    const invoke = vi.fn(async () => ({
+      data: { estado: 'agendado', error: '', meet: 'https://meet.google.com/abc-defg-hij' },
+      error: null,
+    }));
+    expect(await crearRepoLlamadas({ functions: { invoke } }).agendar('b1')).toEqual({
+      estado: 'agendado',
+      error: '',
+      meet: 'https://meet.google.com/abc-defg-hij',
+    });
+  });
+
   it('agendar le pide a la función del servidor que agende ese turno y devuelve cómo quedó', async () => {
     const invoke = vi.fn(async () => ({ data: { estado: 'agendado', error: '' }, error: null }));
     const resultado = await crearRepoLlamadas({ functions: { invoke } }).agendar('b1');
