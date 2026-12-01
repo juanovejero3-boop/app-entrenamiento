@@ -59,5 +59,5 @@ supabase functions deploy agendar-llamada
 2. Configuración del proyecto → tildar «Mostrar el archivo de manifiesto appsscript.json».
 3. Pegar `Codigo.gs` en `Código.gs` y `appsscript.json` en el manifiesto (activa Google Calendar para el Meet, la zona horaria de Argentina, ejecutar como el coach y acceso para cualquiera).
 4. Ejecutar `probarAgenda` una vez y aceptar los permisos.
-5. Implementar → Nueva implementación → Aplicación web. Copiar la URL `/exec` y guardarla en la app (Admin › Llamadas › Calendario).
+5. Implementar → Nueva implementación → Aplicación web, con «Ejecutar como: Yo» y «Quién tiene acceso: Cualquier persona» (con otra opción el servidor recibe un 401). Copiar la URL `/exec` y guardarla en la app (Admin › Llamadas › Calendario).
 6. Si se cambia el código: Implementar → Gestionar implementaciones → editar → Nueva versión (la URL `/exec` sigue siendo la misma).

@@ -10,7 +10,8 @@ const MANIFIESTO = JSON.parse(
 );
 
 /** Carga el script con un Google de mentira. `conCalendarAvanzado`: si el coach activó el servicio de Calendar. */
-function cargar({ conCalendarAvanzado = true, existentes = [], falla = null } = {}) {
+function cargar({ conCalendarAvanzado = true, existentes = [], falla = null, fallaMail = false } = {}) {
+  const mails = [];
   const insertados = [];
   const borrados = [];
   const Calendar = {
@@ -49,11 +50,17 @@ function cargar({ conCalendarAvanzado = true, existentes = [], falla = null } = 
       createTextOutput: (texto) => ({ texto, setMimeType: () => ({ texto }) }),
     },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+    MailApp: {
+      sendEmail: vi.fn((mail) => {
+        if (fallaMail) throw new Error('Service invoked too many times');
+        mails.push(mail);
+      }),
+    },
   };
   const nombres = Object.keys(globales);
   const script = new Function(...nombres, `${CODIGO}\nreturn { doPost, doGet };`)(...nombres.map((n) => globales[n]));
   const pedir = (cuerpo) => JSON.parse(script.doPost({ postData: { contents: JSON.stringify(cuerpo) } }).texto);
-  return { script, pedir, insertados, borrados, Calendar, eventoApp };
+  return { script, pedir, insertados, borrados, mails, Calendar, eventoApp };
 }
 
 const PEDIDO = {
@@ -130,6 +137,57 @@ describe('script del coach: agendar', () => {
     const { pedir, insertados } = cargar();
     expect(pedir({ ...PEDIDO, time: '9' }).status).toBe('error');
     expect(insertados).toEqual([]);
+  });
+});
+
+describe('script del coach: mail con la info de la llamada', () => {
+  it('al agendar le manda al alumno un mail con todo, con el coach en copia', () => {
+    const { pedir, mails } = cargar();
+    pedir({ ...PEDIDO, service: 'Evaluación Inicial & Onboarding' });
+    expect(mails).toHaveLength(1);
+    const [mail] = mails;
+    expect(mail.to).toBe('ana@test.com');
+    expect(mail.cc).toBe('coach@gmail.com,otro.coach@test.com');
+    expect(mail.replyTo).toBe('otro.coach@test.com');
+    expect(mail.subject).toContain('Evaluación Inicial');
+    expect(mail.subject).toContain('domingo 20/12');
+    for (const texto of [
+      'Ana Pérez',
+      'domingo 20/12',
+      '09:00',
+      '30 minutos',
+      'https://meet.google.com/abc-defg-hij',
+      '+54 9 11 5555',
+      'Rodilla',
+    ]) {
+      expect(mail.htmlBody).toContain(texto);
+      expect(mail.body).toContain(texto);
+    }
+  });
+
+  it('el texto del mail no deja pasar HTML de lo que escribió quien reserva', () => {
+    const { pedir, mails } = cargar();
+    pedir({ ...PEDIDO, notes: '<img src=x onerror=alert(1)>' });
+    expect(mails[0].htmlBody).not.toContain('<img');
+    expect(mails[0].htmlBody).toContain('&lt;img');
+  });
+
+  it('un reintento de un turno ya agendado no manda otro mail', () => {
+    const { pedir, mails } = cargar({ existentes: [{ id: 'ev-viejo', hangoutLink: '' }] });
+    pedir(PEDIDO);
+    expect(mails).toEqual([]);
+  });
+
+  it('si el mail falla, la llamada igual queda agendada y lo avisa', () => {
+    const respuesta = cargar({ fallaMail: true }).pedir(PEDIDO);
+    expect(respuesta).toMatchObject({ status: 'success', eventId: 'ev123' });
+    expect(respuesta.message).toMatch(/mail/i);
+  });
+
+  it('sin mail del alumno no manda nada', () => {
+    const { pedir, mails } = cargar();
+    pedir({ ...PEDIDO, clientEmail: '', attendees: [] });
+    expect(mails).toEqual([]);
   });
 });
 

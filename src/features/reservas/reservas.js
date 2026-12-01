@@ -4,6 +4,7 @@ import { registrarAcciones } from '../../lib/acciones.js';
 import { escapeAttr } from '../../lib/dom.js';
 import { switchTab } from '../../router.js';
 import { state } from '../../state.js';
+import { pantallaReservaConfirmada } from './confirmacionPrimera.js';
 import { agendarCalendario, anotarTurnoRemoto, traerLlamadas } from './llamadasSync.js';
 import {
   alternarDia,
@@ -55,6 +56,8 @@ let selectedTime = null;
 let localBookings = JSON.parse(localStorage.getItem('pp_bookings_v4') || '[]');
 let webhookUrl = localStorage.getItem('pp_webhook_url') || '';
 let isPublicBooking = false;
+/** Lo que se muestra en la pantalla final de la primera llamada. */
+let ultimaReserva = null;
 
 function htmlOfertaPrimera() {
   const { jornadas, turnos } = leerAgenda();
@@ -188,30 +191,9 @@ window.renderPublicBooking = function () {
         </div>
         `;
   } else if (bookingStep === 4) {
-    // --- ¡AQUÍ ESTÁ LA NUEVA PANTALLA DE FELICITACIÓN! ---
-    html += `
-        <div class="bg-cyberCard p-8 rounded-2xl border border-neonRed space-y-4 shadow-2xl text-center">
-            <i class="fa-solid fa-fire text-5xl text-neonRed mb-2 drop-shadow-[0_0_15px_rgba(255,0,0,0.8)]"></i>
-            <h3 class="text-white font-black text-2xl uppercase tracking-wide">¡Llamada Agendada!</h3>
-            
-            <p class="text-sm text-gray-300 font-bold mt-2">
-                ¡Te felicito por tomar acción y dar el primer paso para transformar tu vida y tu físico!
-            </p>
-            <p class="text-[11px] text-gray-400">
-                Nos pondremos en contacto contigo en el horario seleccionado. Prepárate para el cambio.
-            </p>
-
-            <div class="bg-cyberDark/80 p-4 rounded-xl border border-gray-700 text-left mt-4 shadow-inner">
-                <p class="text-xs text-gray-400 uppercase tracking-widest mb-2 font-bold border-b border-gray-800 pb-2">Resumen de tu Turno</p>
-                <p class="text-sm text-white mb-1"><i class="fa-regular fa-calendar-check text-neonRed w-5"></i> <b>${selectedDate}</b></p>
-                <p class="text-sm text-white"><i class="fa-regular fa-clock text-neonRed w-5"></i> <b>${selectedTime}</b> (Hora Argentina)</p>
-            </div>
-
-            <button data-click="recargarPagina" class="w-full py-4 mt-6 bg-gray-800 hover:bg-gray-700 text-white font-bold text-xs rounded-xl uppercase tracking-wider shadow-lg transition duration-300">
-                Volver al Inicio
-            </button>
-        </div>
-        `;
+    html += pantallaReservaConfirmada(
+      ultimaReserva ?? { fecha: selectedDate, hora: selectedTime, email: '', enCalendario: false },
+    );
   }
 
   html += `</div>`;
@@ -432,7 +414,16 @@ window.confirmAppBooking = async function (e) {
     return;
   }
 
-  await agendarCalendario(turno); // si falla, el turno queda marcado y el coach lo reintenta
+  // si falla, el turno queda marcado y el coach lo reintenta
+  const calendario = await agendarCalendario(turno);
+  ultimaReserva = {
+    fecha: turno.fecha,
+    hora: turno.hora,
+    duracionMin: jornada?.duracionMin,
+    email: turno.email,
+    telefono: turno.telefono,
+    enCalendario: calendario?.estado === 'agendado',
+  };
 
   bookingStep = 4;
   if (isPublicBooking) window.renderPublicBooking();

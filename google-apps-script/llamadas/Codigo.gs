@@ -7,6 +7,7 @@
  *   - invita al alumno (y al coach del turno, si es otro), así les llega la invitación y les queda en su calendario,
  *   - crea el Meet y lo devuelve, junto con el id del evento, para que la app lo muestre,
  *   - usa la duración del turno (si no viene, 45 minutos).
+ *   - le manda al alumno un mail con toda la info de la llamada, con el coach en copia.
  * Al cancelar, borra el evento y les avisa a los invitados.
  *
  * Contesta siempre JSON: { status: 'success' | 'error', message, eventId?, meetLink? }.
@@ -15,6 +16,8 @@
 const CALENDARIO = 'primary';
 const DURACION_POR_DEFECTO_MIN = 45;
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NOMBRE_REMITENTE = 'Prime Physique';
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 function doPost(e) {
   const candado = LockService.getScriptLock();
@@ -69,7 +72,9 @@ function agendar(datos) {
       status: 'success',
       eventId: evento.getId(),
       meetLink: '',
-      message: 'Agendado sin Meet: activá el servicio avanzado de Google Calendar en el script para crear el Meet.',
+      message:
+        'Agendado sin Meet: activá el servicio avanzado de Google Calendar en el script para crear el Meet.' +
+        mandarMail(datos, duracion, ''),
     };
   }
 
@@ -103,7 +108,9 @@ function agendar(datos) {
     CALENDARIO,
     { conferenceDataVersion: 1, sendUpdates: 'all' },
   );
-  return { status: 'success', eventId: creado.id, meetLink: meetDe(creado), message: 'Agendado' };
+  const meetLink = meetDe(creado);
+  const avisoMail = mandarMail(datos, duracion, meetLink);
+  return { status: 'success', eventId: creado.id, meetLink: meetLink, message: 'Agendado' + avisoMail };
 }
 
 function cancelar(datos) {
@@ -124,6 +131,111 @@ function cancelar(datos) {
     if (!/deleted|not found|404|410/i.test(mensaje(error))) throw error;
   }
   return { status: 'success', message: 'Cancelado' };
+}
+
+/** 'domingo 20/12' a partir de '2026-12-20' (sin depender de la zona horaria). */
+function textoFecha(fecha) {
+  const partes = fecha.split('-');
+  const dia = DIAS[new Date(Date.UTC(+partes[0], +partes[1] - 1, +partes[2], 12)).getUTCDay()];
+  return dia + ' ' + partes[2] + '/' + partes[1];
+}
+
+function escapar(texto) {
+  return String(texto || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Le manda al alumno el mail con la info de la llamada, con el dueño del calendario y el coach del turno en copia.
+ * Si falla, la llamada ya quedó agendada: devuelve un aviso para la respuesta ('' si salió bien o no había a quién).
+ */
+function mandarMail(datos, duracion, meetLink) {
+  const alumno = String(datos.clientEmail || '')
+    .trim()
+    .toLowerCase();
+  if (!MAIL.test(alumno)) return '';
+  const coach = String(datos.coachEmail || '')
+    .trim()
+    .toLowerCase();
+  const copia = [String(Session.getEffectiveUser().getEmail() || '').toLowerCase(), coach].filter(
+    function (mail, i, todos) {
+      return MAIL.test(mail) && mail !== alumno && todos.indexOf(mail) === i;
+    },
+  );
+  const servicio = datos.service || 'Llamada';
+  const fecha = textoFecha(datos.date);
+  const filas = [
+    ['Llamada', servicio],
+    ['Día', fecha],
+    ['Hora', datos.time + ' (hora Argentina)'],
+    ['Duración', duracion + ' minutos'],
+    ['Link de la llamada', meetLink || 'Te llega en la invitación de Google Calendar'],
+    ['Tu WhatsApp', datos.clientPhone || ''],
+    ['Lo que nos contaste', datos.notes || ''],
+  ].filter(function (fila) {
+    return fila[1];
+  });
+  const saludo = 'Hola ' + (datos.clientName || '') + ', tu llamada quedó agendada.';
+  const pasos = [
+    'Te llegó también una invitación de Google Calendar: aceptala y te queda en tu calendario con el link.',
+    'Te vamos a escribir por WhatsApp para confirmar la llamada.',
+    'A la hora indicada, entrá desde el link. Si necesitás cambiar el horario, respondé este mail.',
+  ];
+  const body =
+    saludo +
+    '\n\n' +
+    filas
+      .map(function (fila) {
+        return fila[0] + ': ' + fila[1];
+      })
+      .join('\n') +
+    '\n\n' +
+    pasos
+      .map(function (paso) {
+        return '- ' + paso;
+      })
+      .join('\n') +
+    '\n\n' +
+    NOMBRE_REMITENTE;
+  const htmlBody =
+    '<p>' +
+    escapar(saludo) +
+    '</p><table cellpadding="4">' +
+    filas
+      .map(function (fila) {
+        const valor =
+          fila[1] === meetLink && meetLink
+            ? '<a href="' + escapar(meetLink) + '">' + escapar(meetLink) + '</a>'
+            : escapar(fila[1]);
+        return '<tr><td><b>' + escapar(fila[0]) + '</b></td><td>' + valor + '</td></tr>';
+      })
+      .join('') +
+    '</table><ul>' +
+    pasos
+      .map(function (paso) {
+        return '<li>' + escapar(paso) + '</li>';
+      })
+      .join('') +
+    '</ul><p>' +
+    NOMBRE_REMITENTE +
+    '</p>';
+  try {
+    MailApp.sendEmail({
+      to: alumno,
+      cc: copia.join(','),
+      replyTo: coach || undefined,
+      name: NOMBRE_REMITENTE,
+      subject: servicio + ' · ' + fecha + ' ' + datos.time + ' · ' + NOMBRE_REMITENTE,
+      body: body,
+      htmlBody: htmlBody,
+    });
+    return '';
+  } catch (error) {
+    return ' (no se pudo mandar el mail: ' + mensaje(error) + ')';
+  }
 }
 
 /** El alumno, el coach del turno y los que vengan, sin repetir y sin el dueño del calendario (es el organizador). */

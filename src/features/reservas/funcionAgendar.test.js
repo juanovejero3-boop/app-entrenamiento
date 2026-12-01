@@ -174,6 +174,13 @@ describe('agendar-llamada: lee lo que contesta el script', () => {
     expect(guardados[0].error).toMatch(/acceso.*cualquier/i);
   });
 
+  it('si el script no deja entrar (401/403), explica que el acceso tiene que ser para cualquier persona', async () => {
+    const { deps, guardados } = dependencias({ red: respuesta(401, 'Unauthorized') });
+    await agendarTurno({ id: ID, admin: false }, deps);
+    expect(guardados[0].error).toContain('401');
+    expect(guardados[0].error).toMatch(/cualquier persona/i);
+  });
+
   it('si el script responde con un error HTTP, lo guarda con el código', async () => {
     const { deps, guardados } = dependencias({ red: respuesta(404, 'Not found') });
     await agendarTurno({ id: ID, admin: false }, deps);

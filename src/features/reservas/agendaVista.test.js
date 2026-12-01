@@ -60,13 +60,35 @@ describe('agenda de prueba', () => {
     expect(raiz.querySelector('#agenda-script')).not.toBeNull();
   });
 
+  it('en Chrome no vuelve a abrir el calendario por código (el ícono ya cubre el campo y se cerraba solo)', () => {
+    vi.stubGlobal('CSS', { supports: (regla) => regla.includes('-webkit-calendar-picker-indicator') });
+    montarAgenda(raiz);
+    irA('horarios');
+    const fecha = $('[data-change="agendaFecha"]');
+    fecha.showPicker = vi.fn();
+    fecha.click();
+    expect(fecha.showPicker).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('el rango de días de la primera llamada no aprieta los campos (uno debajo del otro en el celular)', () => {
+    montarAgenda(raiz);
+    irA('horarios');
+    $('[data-click="agendaElegir"][data-id="primera"]').click();
+    const grilla = $('[data-campo="desde"][data-change="agendaRango"]').closest('div');
+    expect(grilla.className).toContain('grid-cols-1');
+    expect($('[data-change="agendaRango"]').className).toContain('min-w-0');
+  });
+
   it('la fecha abre el calendario y el rango, la duración y el descanso son listas', () => {
+    vi.stubGlobal('CSS', { supports: () => false }); // Firefox: sin el ícono que cubre el campo, se abre por código
     montarAgenda(raiz);
     irA('horarios');
     const fecha = $('[data-change="agendaFecha"]');
     const abrir = vi.fn();
     fecha.showPicker = abrir;
     fecha.click();
+    vi.unstubAllGlobals();
 
     expect(abrir).toHaveBeenCalled();
     for (const campo of ['desde', 'hasta', 'duracionMin', 'descansoMin']) {

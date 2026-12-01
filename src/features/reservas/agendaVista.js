@@ -38,7 +38,7 @@ import {
 
 const claseInput =
   'w-full bg-cyberDark border border-gray-700 rounded-lg p-2 text-sm text-white outline-none focus:border-neonRed';
-const claseFecha = `${claseInput} relative cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`;
+const claseFecha = `${claseInput} min-w-0 relative cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`;
 
 const DURACIONES = [15, 20, 30, 45, 60];
 const DESCANSOS = [0, 10, 15, 20, 30, 45, 60];
@@ -341,9 +341,9 @@ function panelHorarios() {
     return `<p data-sin-script class="text-sm text-amber-300 bg-cyberCard border border-gray-800 rounded-xl p-4">Cargá tu script para poder generar llamadas.</p>${panelScript()}`;
   }
   const fechas = esPrimera
-    ? `<div class="grid grid-cols-2 gap-2">
-        <label class="text-[10px] text-gray-400 uppercase font-bold">Desde el día<input type="date" data-click="agendaAbrirFecha" data-change="agendaRango" data-campo="desde" value="${esc(fechaDesde)}" class="${claseFecha}"></label>
-        <label class="text-[10px] text-gray-400 uppercase font-bold">Hasta el día<input type="date" data-click="agendaAbrirFecha" data-change="agendaRango" data-campo="hasta" value="${esc(fechaHasta)}" class="${claseFecha}"></label>
+    ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label class="block min-w-0 text-[10px] text-gray-400 uppercase font-bold">Desde el día<input type="date" data-click="agendaAbrirFecha" data-change="agendaRango" data-campo="desde" value="${esc(fechaDesde)}" class="${claseFecha}"></label>
+        <label class="block min-w-0 text-[10px] text-gray-400 uppercase font-bold">Hasta el día<input type="date" data-click="agendaAbrirFecha" data-change="agendaRango" data-campo="hasta" value="${esc(fechaHasta)}" class="${claseFecha}"></label>
       </div>`
     : `<label class="block text-[10px] text-gray-400 uppercase font-bold">Fecha<input type="date" data-click="agendaAbrirFecha" data-change="agendaFecha" value="${esc(fecha)}" class="${claseFecha}"></label>`;
   return `<div class="flex gap-2">
@@ -465,6 +465,9 @@ registrarAcciones({
   },
   agendaAbrirFecha: (el, e) => {
     if (typeof el.showPicker !== 'function') return;
+    // En Chrome/Safari el ícono del calendario cubre todo el campo y el toque ya lo abre: abrirlo también por código
+    // lo cerraba al instante. Solo se abre a mano donde ese ícono no existe (Firefox).
+    if (globalThis.CSS?.supports?.('selector(::-webkit-calendar-picker-indicator)')) return;
     try {
       el.showPicker();
       e.preventDefault();

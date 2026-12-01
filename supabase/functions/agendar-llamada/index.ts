@@ -96,6 +96,15 @@ function armarPedido(turno: Turno, coachEmail: string) {
 async function leerRespuesta(res: Response): Promise<Respuesta> {
   const sinEvento = { eventoId: "", meet: "" };
   const texto = await res.text().catch(() => "");
+  if (res.status === 401 || res.status === 403) {
+    return {
+      estado: "error",
+      error:
+        `El script no deja entrar (${res.status}). En Apps Script: Implementar › Gestionar implementaciones › ` +
+        "«Quién tiene acceso: Cualquier persona», y publicar una versión nueva.",
+      ...sinEvento,
+    };
+  }
   if (!res.ok) return { estado: "error", error: `El script respondió con un error (${res.status}).`, ...sinEvento };
   let datos: { status?: string; message?: string; eventId?: unknown; meetLink?: unknown } | null = null;
   try {
