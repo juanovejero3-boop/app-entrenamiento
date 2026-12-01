@@ -7,7 +7,7 @@
  *   - invita al alumno (y al coach del turno, si es otro), así les llega la invitación y les queda en su calendario,
  *   - crea el Meet y lo devuelve, junto con el id del evento, para que la app lo muestre,
  *   - usa la duración del turno (si no viene, 45 minutos).
- *   - le manda al alumno un mail con toda la info de la llamada, con el coach en copia.
+ *   - le manda al coach un mail con todos los datos de quien reservó.
  * Al cancelar, borra el evento y les avisa a los invitados.
  *
  * Contesta siempre JSON: { status: 'success' | 'error', message, eventId?, meetLink? }.
@@ -149,92 +149,72 @@ function escapar(texto) {
 }
 
 /**
- * Le manda al alumno el mail con la info de la llamada, con el dueño del calendario y el coach del turno en copia.
+ * Le avisa al coach por mail que hay una llamada nueva, con todos los datos de quien reservó (al alumno no le llega:
+ * él recibe la invitación del calendario). Va al dueño del calendario y al coach del turno, si es otro.
  * Si falla, la llamada ya quedó agendada: devuelve un aviso para la respuesta ('' si salió bien o no había a quién).
  */
 function mandarMail(datos, duracion, meetLink) {
   const alumno = String(datos.clientEmail || '')
     .trim()
     .toLowerCase();
-  if (!MAIL.test(alumno)) return '';
-  const coach = String(datos.coachEmail || '')
-    .trim()
-    .toLowerCase();
-  const copia = [String(Session.getEffectiveUser().getEmail() || '').toLowerCase(), coach].filter(
-    function (mail, i, todos) {
-      return MAIL.test(mail) && mail !== alumno && todos.indexOf(mail) === i;
-    },
-  );
+  const coaches = [String(Session.getEffectiveUser().getEmail() || ''), String(datos.coachEmail || '')]
+    .map(function (mail) {
+      return mail.trim().toLowerCase();
+    })
+    .filter(function (mail, i, todos) {
+      return MAIL.test(mail) && todos.indexOf(mail) === i;
+    });
+  if (!coaches.length) return '';
   const servicio = datos.service || 'Llamada';
+  const nombre = datos.clientName || 'Sin nombre';
   const fecha = textoFecha(datos.date);
   const filas = [
     ['Llamada', servicio],
     ['Día', fecha],
     ['Hora', datos.time + ' (hora Argentina)'],
     ['Duración', duracion + ' minutos'],
-    ['Link de la llamada', meetLink || 'Te llega en la invitación de Google Calendar'],
-    ['Tu WhatsApp', datos.clientPhone || ''],
-    ['Lo que nos contaste', datos.notes || ''],
+    ['Nombre', nombre],
+    ['Mail', alumno],
+    ['WhatsApp', datos.clientPhone || ''],
+    ['Notas', datos.notes || ''],
+    ['Meet', meetLink || ''],
   ].filter(function (fila) {
     return fila[1];
   });
-  const saludo = 'Hola ' + (datos.clientName || '') + ', tu llamada quedó agendada.';
-  const pasos = [
-    'Te llegó también una invitación de Google Calendar: aceptala y te queda en tu calendario con el link.',
-    'Te vamos a escribir por WhatsApp para confirmar la llamada.',
-    'A la hora indicada, entrá desde el link. Si necesitás cambiar el horario, respondé este mail.',
-  ];
+  const titulo = 'Nueva llamada agendada: ' + nombre;
   const body =
-    saludo +
+    titulo +
     '\n\n' +
     filas
       .map(function (fila) {
         return fila[0] + ': ' + fila[1];
       })
       .join('\n') +
-    '\n\n' +
-    pasos
-      .map(function (paso) {
-        return '- ' + paso;
-      })
-      .join('\n') +
-    '\n\n' +
-    NOMBRE_REMITENTE;
+    '\n\nYa está en tu Google Calendar.';
   const htmlBody =
-    '<p>' +
-    escapar(saludo) +
-    '</p><table cellpadding="4">' +
+    '<p><b>' +
+    escapar(titulo) +
+    '</b></p><table cellpadding="4">' +
     filas
       .map(function (fila) {
         const valor =
-          fila[1] === meetLink && meetLink
-            ? '<a href="' + escapar(meetLink) + '">' + escapar(meetLink) + '</a>'
-            : escapar(fila[1]);
+          fila[0] === 'Meet' ? '<a href="' + escapar(meetLink) + '">' + escapar(meetLink) + '</a>' : escapar(fila[1]);
         return '<tr><td><b>' + escapar(fila[0]) + '</b></td><td>' + valor + '</td></tr>';
       })
       .join('') +
-    '</table><ul>' +
-    pasos
-      .map(function (paso) {
-        return '<li>' + escapar(paso) + '</li>';
-      })
-      .join('') +
-    '</ul><p>' +
-    NOMBRE_REMITENTE +
-    '</p>';
+    '</table><p>Ya está en tu Google Calendar.</p>';
   try {
     MailApp.sendEmail({
-      to: alumno,
-      cc: copia.join(','),
-      replyTo: coach || undefined,
+      to: coaches.join(','),
+      replyTo: MAIL.test(alumno) ? alumno : undefined,
       name: NOMBRE_REMITENTE,
-      subject: servicio + ' · ' + fecha + ' ' + datos.time + ' · ' + NOMBRE_REMITENTE,
+      subject: servicio + ' · ' + nombre + ' · ' + fecha + ' ' + datos.time,
       body: body,
       htmlBody: htmlBody,
     });
     return '';
   } catch (error) {
-    return ' (no se pudo mandar el mail: ' + mensaje(error) + ')';
+    return ' (no se pudo mandar el mail al coach: ' + mensaje(error) + ')';
   }
 }
 

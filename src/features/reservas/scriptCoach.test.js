@@ -141,18 +141,20 @@ describe('script del coach: agendar', () => {
 });
 
 describe('script del coach: mail con la info de la llamada', () => {
-  it('al agendar le manda al alumno un mail con todo, con el coach en copia', () => {
+  it('al agendar le manda solo al coach un mail con todos los datos de quien reservó (al alumno no)', () => {
     const { pedir, mails } = cargar();
     pedir({ ...PEDIDO, service: 'Evaluación Inicial & Onboarding' });
     expect(mails).toHaveLength(1);
     const [mail] = mails;
-    expect(mail.to).toBe('ana@test.com');
-    expect(mail.cc).toBe('coach@gmail.com,otro.coach@test.com');
-    expect(mail.replyTo).toBe('otro.coach@test.com');
+    expect(mail.to).toBe('coach@gmail.com,otro.coach@test.com'); // el dueño del calendario y el coach del turno
+    expect(mail.cc).toBeUndefined();
+    expect(mail.replyTo).toBe('ana@test.com'); // responder le escribe a quien reservó
     expect(mail.subject).toContain('Evaluación Inicial');
+    expect(mail.subject).toContain('Ana Pérez');
     expect(mail.subject).toContain('domingo 20/12');
     for (const texto of [
       'Ana Pérez',
+      'ana@test.com',
       'domingo 20/12',
       '09:00',
       '30 minutos',
@@ -184,10 +186,10 @@ describe('script del coach: mail con la info de la llamada', () => {
     expect(respuesta.message).toMatch(/mail/i);
   });
 
-  it('sin mail del alumno no manda nada', () => {
+  it('si el coach del turno es el dueño del calendario, le llega un solo mail', () => {
     const { pedir, mails } = cargar();
-    pedir({ ...PEDIDO, clientEmail: '', attendees: [] });
-    expect(mails).toEqual([]);
+    pedir({ ...PEDIDO, coachEmail: 'Coach@gmail.com' });
+    expect(mails[0].to).toBe('coach@gmail.com');
   });
 });
 

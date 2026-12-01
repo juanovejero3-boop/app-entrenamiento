@@ -9,12 +9,12 @@ import { textoFecha } from './reservaLocal.js';
 export function pantallaReservaConfirmada({ fecha, hora, duracionMin, email, telefono, enCalendario }) {
   const pasos = [
     enCalendario
-      ? `Te enviamos una invitación de Google Calendar y un mail a <b class="text-white">${esc(email)}</b> con el link de la llamada. Aceptala y te queda agendada.`
+      ? `Te enviamos una invitación de Google Calendar a <b class="text-white">${esc(email)}</b> con el link de la llamada. Aceptala y te queda agendada.`
       : `En breve te confirmamos la llamada por mail a <b class="text-white">${esc(email)}</b>, con el link para entrar.`,
     telefono
       ? `Te vamos a escribir por WhatsApp al <b class="text-white">${esc(telefono)}</b> para confirmar y conocerte un poco antes.`
       : 'Te vamos a contactar para confirmar la llamada.',
-    'A la hora indicada, entrá desde el link de la invitación. Si necesitás cambiar el horario, respondé el mail.',
+    'A la hora indicada, entrá desde el link de la invitación. Si necesitás cambiar el horario, avisanos por WhatsApp.',
   ];
   return `
     <div data-reserva-confirmada class="bg-cyberCard p-6 rounded-2xl border border-neonRed space-y-4 shadow-2xl text-center">

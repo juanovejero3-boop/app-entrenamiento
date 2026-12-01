@@ -26,6 +26,7 @@ describe('pantalla de primera llamada agendada', () => {
     expect(t).toMatch(/invitación.*ana@test\.com/i);
     expect(t).toMatch(/whatsapp.*\+54 9 11 5555/i);
     expect(t).toMatch(/link/i);
+    expect(t).not.toMatch(/y un mail/i); // el mail con los datos le llega solo al coach
   });
 
   it('si no se pudo agendar en el calendario, no promete la invitación: le confirman por mail', () => {
