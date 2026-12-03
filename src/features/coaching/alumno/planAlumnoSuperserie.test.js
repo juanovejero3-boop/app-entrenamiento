@@ -344,7 +344,10 @@ describe('superseries: plegar y desplegar', () => {
     const plan = planCompleto();
     plan.weeks[0].days[0].blocks[0].exercises[1].notes = 'Codos pegados';
     await abrir(plan);
-    expect(texto(cuerpo())).toContain('Remo con barra · Codos pegados');
+    const nota = tarjeta().querySelector('[data-nota-coach]');
+    expect(texto(nota)).toContain('Remo con barra · Codos pegados');
+    expect(cuerpo().contains(nota)).toBe(false);
+    expect(cuerpo().hidden).toBe(true);
   });
 });
 

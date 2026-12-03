@@ -20,10 +20,10 @@ afterEach(() => {
 const botones = () => [...document.querySelectorAll('nav [data-click="switchTab"]')].map((b) => b.dataset.tab);
 
 describe('barra inferior según el rol', () => {
-  it('el admin ve Nutrición y Admin, en ese orden', () => {
+  it('el admin ve Nutrición, Llamadas y Admin, con Admin siempre a la derecha', () => {
     state.userProfile = { role: 'admin' };
     renderApp();
-    expect(botones()).toEqual(['nutricion', 'admin']);
+    expect(botones()).toEqual(['nutricion', 'llamadas', 'admin']);
     expect(document.getElementById('btn-nutricion').textContent).toContain('Nutrición');
     expect(document.getElementById('btn-admin').textContent).toContain('Admin');
   });
@@ -34,11 +34,20 @@ describe('barra inferior según el rol', () => {
     expect(botones()).toEqual(['llamadas']);
   });
 
+  it('si Admin había quedado antes que Llamadas, al redibujar pasa a la derecha', () => {
+    state.userProfile = { role: 'admin' };
+    document.querySelector('nav .max-w-lg').innerHTML = `
+      <button id="btn-nutricion" data-click="switchTab" data-tab="nutricion"></button>
+      <button id="btn-admin" data-click="switchTab" data-tab="admin"></button>`;
+    renderApp();
+    expect(botones()).toEqual(['nutricion', 'llamadas', 'admin']);
+  });
+
   it('volver a dibujar la app no duplica los botones', () => {
     state.userProfile = { role: 'admin' };
     renderApp();
     renderApp();
-    expect(botones()).toEqual(['nutricion', 'admin']);
+    expect(botones()).toEqual(['nutricion', 'llamadas', 'admin']);
   });
 
   it('si el usuario deja de ser admin los botones se quitan', () => {

@@ -138,6 +138,9 @@ describe('vista del alumno: el plan', () => {
     const fondos = $('[data-ejercicio="e3"]').textContent;
     expect(fondos).toContain('Rest-Pause');
     expect(fondos).toContain('Pausa abajo');
+    const nota = $('[data-ejercicio="e3"] [data-nota-coach]');
+    expect(nota.textContent).toContain('Nota del coach');
+    expect($('[data-ejercicio="e3"] [data-ej-cuerpo]').contains(nota)).toBe(false);
   });
 
   it('muestra el tipo de cada bloque', async () => {
@@ -190,16 +193,18 @@ describe('vista del alumno: registro de series', () => {
     document.querySelector('[data-click="alumnoGuardarObservacion"]').click();
     await esperar();
 
-    expect($('[data-ejercicio="e1"] [data-observacion-texto]').textContent).toBe('Me molestó el hombro');
+    expect($('[data-ejercicio="e1"] [data-click="alumnoObservacion"]').getAttribute('data-con-nota')).toBe('true');
     expect(document.getElementById('app-modal-overlay').style.display).toBe('none');
 
     await abrir();
-    expect($('[data-ejercicio="e1"] [data-observacion-texto]').textContent).toBe('Me molestó el hombro');
+    $('[data-ejercicio="e1"] [data-click="alumnoObservacion"]').click();
+    expect(document.querySelector('#app-modal-overlay [data-observacion]').value).toBe('Me molestó el hombro');
   });
 
   it('las reps objetivo aparecen como ayuda en el campo de reps', async () => {
     await abrir();
     expect(campo('e1', 1, 'reps').getAttribute('placeholder')).toBe('8-10');
+    expect(campo('e1', 1, 'kg').getAttribute('placeholder')).toBe('0');
   });
 
   it('marcar la serie sin escribir guarda las reps del coach, y los kilos si los cargó', async () => {
@@ -253,7 +258,7 @@ describe('vista del alumno: registro de series', () => {
     expect(check('e1', 2).getAttribute('aria-pressed')).toBe('false');
     expect($('[data-progreso]').textContent).toContain('2 / 11');
     const registro = await registroDe(ALUMNO.id);
-    expect(registro.e1[1].done).toBe(true);
+    expect(registro.e1[1]).toMatchObject({ kg: '0', done: true });
     expect(registro.e2[3].done).toBe(true);
 
     check('e1', 1).click(); // se puede desmarcar
@@ -786,6 +791,9 @@ describe('vista del alumno: día no entrenado', () => {
     expect(barra()).toEqual({ hechas: '0%', omitidas: '100%' });
     expect($('[data-sesion-terminada]')).toBeNull();
     expect($('[data-dia-no-entrenado]').textContent).toContain('18/10/2026');
+    const marca = $('[data-click="alumnoDia"][aria-current="true"] [data-marca-dia="no"]');
+    expect(marca.className).toContain('bg-white');
+    expect(marca.className).toContain('text-red-600');
   });
 
   it('aunque haya series hechas, al no entrenar el día todas pasan a omitidas', async () => {

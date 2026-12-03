@@ -296,7 +296,7 @@ function crearVista(vista) {
                 const marca = !sesion
                   ? ''
                   : sesion.estado === 'omitida'
-                    ? '<i class="fa-solid fa-xmark absolute left-full ml-1 top-1/2 -translate-y-1/2 text-red-400"></i>'
+                    ? '<span data-marca-dia="no" class="absolute left-full ml-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-white text-red-600"><i class="fa-solid fa-xmark text-[9px] leading-none"></i></span>'
                     : '<i class="fa-solid fa-check absolute left-full ml-1 top-1/2 -translate-y-1/2"></i>';
                 const estado =
                   sesion?.estado === 'omitida' ? 'data-no-entrenado="true"' : sesion ? 'data-hecho="true"' : '';
@@ -415,15 +415,22 @@ function crearVista(vista) {
     return `<p data-ultima-marca ${marca ? '' : 'data-sin-marca'} class="text-xs rounded-lg bg-black border border-gray-700 px-2.5 py-1 ${marca ? 'text-gray-200' : 'text-gray-400 italic'}"><i class="fa-solid fa-clock-rotate-left mr-1.5 text-neonRed not-italic"></i>${marca ? `<b class="uppercase tracking-wide text-[10px] text-gray-400">${titulo}</b><br>` : etiqueta ? `<b class="not-italic text-gray-300">${esc(etiqueta)}</b> · ` : ''}${esc(textoUltimaMarca(marca))}</p>`;
   }
 
-  /** Botón para la nota del alumno. En solo lectura se muestra únicamente si ya escribió algo. */
-  function bloqueObservacion(clave, titulo) {
+  /** La indicación del coach, visible aunque la tarjeta esté plegada. */
+  function notaDelCoach(texto, nombre = '') {
+    if (!texto) return '';
+    return `
+      <aside data-nota-coach class="!mt-3 rounded-lg border border-red-900 border-l-4 border-l-neonRed bg-red-950/40 px-3 py-3 space-y-1.5">
+        <p class="text-[10px] font-black uppercase tracking-wider text-neonRed"><i class="fa-solid fa-note-sticky mr-1"></i>Nota del coach</p>
+        <p class="text-sm font-medium text-white leading-relaxed">${nombre ? `<b>${esc(nombreCorto(nombre))}</b> · ` : ''}${esc(texto)}</p>
+      </aside>`;
+  }
+
+  /** Ícono chico para la nota del alumno. En ámbar si ya escribió algo. En solo lectura, solo si hay nota. */
+  function botonObservacion(clave, titulo) {
     const nota = vista.observaciones?.[clave] || '';
     if (vista.soloLectura && !nota) return '';
-    return `
-      <div data-observacion-bloque class="space-y-1">
-        <button type="button" data-click="alumnoObservacion" data-clave="${esc(clave)}" data-titulo="${esc(titulo)}" class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded border ${nota ? 'border-amber-700 text-amber-200' : 'border-gray-600 text-gray-300'}">${nota && !vista.soloLectura ? 'Editar observación' : nota ? 'Observación' : 'Dejar observación'}</button>
-        ${nota ? `<p data-observacion-texto class="text-sm text-amber-100 bg-amber-950/40 border border-amber-900 rounded-lg px-2.5 py-1.5 whitespace-pre-line">${esc(nota)}</p>` : ''}
-      </div>`;
+    const etiqueta = nota ? 'Ver observación' : 'Dejar observación';
+    return `<button type="button" data-click="alumnoObservacion" data-clave="${esc(clave)}" data-titulo="${esc(titulo)}" ${nota ? 'data-con-nota="true"' : ''} title="${esc(etiqueta)}" aria-label="${esc(etiqueta)}" class="shrink-0 w-8 h-8 rounded-lg border text-sm ${nota ? 'border-amber-700 text-amber-300 bg-amber-950/40' : 'border-gray-700 text-gray-500'}"><i class="fa-solid fa-comment"></i></button>`;
   }
 
   function abrirObservacion(clave, titulo) {
@@ -488,13 +495,7 @@ function crearVista(vista) {
     const marcas = hayMarcas
       ? miembros.map(({ ej }) => dibujarUltimaMarca(ej, nombreCorto(ej.name))).join('')
       : dibujarUltimaMarca(miembros[0].ej);
-    const notas = miembros
-      .filter(({ ej }) => ej.notes)
-      .map(
-        ({ ej }) =>
-          `<p class="text-xs text-gray-400"><b class="text-gray-300">${esc(nombreCorto(ej.name))}</b> · ${esc(ej.notes)}</p>`,
-      )
-      .join('');
+    const notas = miembros.map(({ ej }) => notaDelCoach(ej.notes, ej.name)).join('');
     const todosPorTiempo = miembros.every(({ ej }) => esTiempo(ej.reps));
     const columnas = `<div class="grid ${COLUMNAS_SUPERSERIE} gap-1.5 text-center text-xs font-bold uppercase text-gray-300"><span>Kg</span><span>${todosPorTiempo ? 'Seg' : 'Reps'}</span><span>Listo</span><span>No</span></div>`;
     const filasDeRonda = (ronda) =>
@@ -504,17 +505,19 @@ function crearVista(vista) {
         .join('');
     return `
     <article data-superserie="${esc(grupo)}" data-ids="${esc(ids.join(' '))}" class="bg-cyberCard rounded-xl border border-dashed border-neonRed p-3 space-y-3">
-      <button type="button" data-click="alumnoEjercicio" data-e="${esc(ids[0])}" aria-expanded="${abierto}" class="w-full flex items-center gap-2 text-left">
+      <div class="flex items-start gap-1.5">
+      <button type="button" data-click="alumnoEjercicio" data-e="${esc(ids[0])}" aria-expanded="${abierto}" class="flex-1 min-w-0 flex items-center gap-2 text-left">
         <span class="shrink-0 w-8 text-center text-xs px-1.5 py-1 rounded text-neonRed bg-neonRed/10 border border-neonRed"><i class="fa-solid fa-link"></i></span>
         <span class="flex-1 min-w-0 font-black text-white text-sm">Superserie · ${rondas} ${rondas === 1 ? 'ronda' : 'rondas'}</span>
         <span data-ej-resumen ${completo ? 'data-completo="true"' : ''} class="${claseResumen(completo)}">${esc(texto)}</span>
         <i data-ej-flecha class="fa-solid fa-chevron-down text-gray-300 transition ${abierto ? 'rotate-180' : ''}"></i>
       </button>
-      ${bloqueObservacion(`ss:${ids.join('|')}`, `Superserie ${grupo}`)}
+      ${botonObservacion(`ss:${ids.join('|')}`, `Superserie ${grupo}`)}
+      </div>
       <div class="space-y-2">${leyenda}</div>
+      ${notas ? `<div class="space-y-2">${notas}</div>` : ''}
       <div data-ej-cuerpo ${abierto ? '' : 'hidden'} class="space-y-2">
         ${marcas}
-        ${notas}
         <div class="pb-1 border-b border-gray-800">${columnas}</div>
         ${Array.from({ length: rondas }, (_, i) => i + 1)
           .map(
@@ -564,14 +567,14 @@ function crearVista(vista) {
         <span data-ej-resumen ${completo ? 'data-completo="true"' : ''} class="${claseResumen(completo)}">${esc(texto)}</span>
         <i data-ej-flecha class="fa-solid fa-chevron-down text-gray-300 transition mt-1 ${abierto ? 'rotate-180' : ''}"></i>
         </button>
+        ${botonObservacion(ej.id, ej.name || 'Ejercicio')}
         ${video ? `<button data-click="materialAbrirLink" data-link="${esc(video)}" data-nombre="${esc(ej.name.trim())}" class="shrink-0 text-[10px] font-bold uppercase px-2 py-1 rounded bg-red-950 border border-neonRed text-neonRed"><i class="fa-solid fa-play mr-1"></i>Demo</button>` : ''}
       </div>
       <button type="button" data-click="alumnoEjercicio" data-e="${esc(ej.id)}" tabindex="-1" class="mt-2 w-full flex flex-wrap gap-1 text-left">${insignias.map((t) => `<span data-insignia class="text-sm font-semibold px-2 py-1 rounded-md bg-black border border-gray-500 text-gray-100">${esc(t)}</span>`).join('')}</button>
-      ${bloqueObservacion(ej.id, ej.name || 'Ejercicio')}
+      ${notaDelCoach(ej.notes)}
       <div data-ej-columnas ${abierto ? '' : 'hidden'} class="mt-2 pb-1 border-b border-gray-800 space-y-2">${dibujarUltimaMarca(ej)}${dibujarColumnas(ej)}</div>
       </div>
       <div data-ej-cuerpo ${abierto ? '' : 'hidden'} class="space-y-2">
-        ${ej.notes ? `<p class="text-xs text-gray-400">${esc(ej.notes)}</p>` : ''}
         ${dibujarSeries(ej)}
       </div>
     </article>
@@ -644,7 +647,7 @@ function crearVista(vista) {
     const pos = `data-e="${esc(ej.id)}" data-n="${n}"`;
     // En una superserie los campos son un poco más bajos: hay muchas filas y el nombre del ejercicio ya ocupa una línea
     const compacto = nombre ? ' !py-1.5' : '';
-    const kilo = kgsDe(ej)[n - 1]?.trim() || '';
+    const kilo = kgsDe(ej)[n - 1]?.trim() || '0';
     const intensidad = intensidadesDe(ej)[n - 1]?.trim();
     const marcaIntensidad = intensidad ? `${ej.intensityType} ${intensidad}` : '';
     const campos = `
@@ -935,7 +938,7 @@ function crearVista(vista) {
 
   /**
    * Lo que queda anotado al marcar la serie hecha. Si el campo está vacío, usa lo que se ve de ayuda:
-   * las reps del coach (aunque sean 4/4) y el kilo de referencia, si lo cargó.
+   * las reps del coach (aunque sean 4/4) y el kilo de referencia, si lo cargó. Sin kilo, queda 0.
    */
   function prescritoDe(ejercicioId, numero) {
     const ej = ejercicioPorId(ejercicioId);
@@ -948,7 +951,7 @@ function crearVista(vista) {
     const reps = repsEscritas
       ? esTiempo(ej?.reps) ? conUnidadDeTiempo(repsEscritas) : repsEscritas
       : ej?.reps || '';
-    return { kg: kgEscrito || kgsDe(ej)[numero - 1]?.trim() || '', reps };
+    return { kg: kgEscrito || kgsDe(ej)[numero - 1]?.trim() || '0', reps };
   }
 
   /** Hecha / "no la hice": tocar el estado activo lo vuelve a pendiente. */

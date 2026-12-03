@@ -31,8 +31,15 @@ export function renderApp() {
 
   const navContainer = document.querySelector('nav .max-w-lg');
   const esAdmin = state.userProfile?.role === 'admin';
-  for (const boton of BOTONES_ADMIN) ponerBoton(navContainer, boton, esAdmin);
-  ponerBoton(navContainer, { tab: 'llamadas', icono: 'fa-headset', texto: 'Llamadas' }, !esAdmin);
+  for (const boton of BOTONES_ADMIN) {
+    if (boton.tab !== 'admin') ponerBoton(navContainer, boton, esAdmin);
+  }
+  // El admin también entrena: reserva su llamada desde la misma pantalla que el alumno.
+  ponerBoton(navContainer, { tab: 'llamadas', icono: 'fa-headset', texto: 'Llamadas' }, true);
+  ponerBoton(navContainer, BOTONES_ADMIN.find((boton) => boton.tab === 'admin'), esAdmin);
+  // Si Admin ya estaba en la barra, vuelve a quedar a la derecha.
+  const admin = document.getElementById('btn-admin');
+  if (admin) navContainer.appendChild(admin);
   // Si ya estamos en una tab de la app, no re-navegar (evita saltos al volver a la pestaña)
   if (state.currentTab) return;
   const fichaCompleta = !!(
