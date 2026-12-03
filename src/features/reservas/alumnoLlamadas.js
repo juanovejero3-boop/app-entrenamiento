@@ -19,6 +19,7 @@ import {
 import {
   agendarCalendario,
   anotarTurnoRemoto,
+  avisoDeGuardarTurno,
   cancelarTurnoRemoto,
   errorAlTraer,
   escucharLlamadas,
@@ -248,10 +249,10 @@ registrarAcciones({
           await actualizar(); // trae el enlace de Meet del evento
         }
       })
-      .catch(() => {
+      .catch((error) => {
         const ahora = leerAgenda();
         guardarAgenda(ahora.jornadas, cancelarTurno(ahora.turnos, turno));
-        alert('No se pudo guardar el turno. Probá de nuevo.');
+        alert(avisoDeGuardarTurno(error));
         dibujar();
       });
   },

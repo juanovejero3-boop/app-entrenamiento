@@ -1,7 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { combinarTurnos, crearRepoLlamadas } from './llamadasRepo.js';
 import { state } from '../../state.js';
-import { agendarCalendario, conectarLlamadas, guardarJornadasRemotas, guardarScriptRemoto } from './llamadasSync.js';
+import {
+  agendarCalendario,
+  avisoDeGuardarTurno,
+  conectarLlamadas,
+  guardarJornadasRemotas,
+  guardarScriptRemoto,
+} from './llamadasSync.js';
+
+describe('aviso al guardar un turno', () => {
+  it('si la base rechaza el segundo turno del día, pide que mire el correo', () => {
+    const error = new Error('duplicate key value violates unique constraint "uq_call_bookings_email_dia"');
+    expect(avisoDeGuardarTurno(error)).toBe(
+      'Ya tenés un turno reservado ese día. Chequeá tu correo: ahí está la confirmación.',
+    );
+  });
+
+  it('otro fallo pide reintentar', () => {
+    expect(avisoDeGuardarTurno(new Error('sin conexión'))).toBe('No se pudo guardar el turno. Probá de nuevo.');
+  });
+});
 
 describe('repo de llamadas', () => {
   it('el turno propio pisa el hueco ocupado', () => {

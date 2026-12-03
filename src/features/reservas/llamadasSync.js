@@ -2,7 +2,7 @@
 // Si nadie conectó el repo (los tests), todo sigue en localStorage.
 // Agendar en Google Calendar lo hace el servidor (función agendar-llamada), no el navegador.
 import { state } from '../../state.js';
-import { guardarAgenda, guardarGrupales } from './reservaLocal.js';
+import { AVISO_RESERVA, guardarAgenda, guardarGrupales } from './reservaLocal.js';
 
 let repo = null;
 let script = { url: '', coachEmail: '', propio: true };
@@ -69,6 +69,13 @@ export function escucharLlamadas(alCambiar) {
 export function guardarJornadasRemotas(jornadas) {
   if (!repo) return Promise.resolve();
   return repo.guardarJornadas(jornadas, state.currentUser?.id ?? null);
+}
+
+/** El texto que ve quien reserva si la base rechaza el turno o si falla otra cosa. */
+export function avisoDeGuardarTurno(error) {
+  const texto = String(error?.message || '');
+  if (texto.includes('uq_call_bookings_email_dia')) return AVISO_RESERVA['ya-tiene-turno'];
+  return 'No se pudo guardar el turno. Probá de nuevo.';
 }
 
 export function anotarTurnoRemoto(turno, jornada) {

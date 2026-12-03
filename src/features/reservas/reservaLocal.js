@@ -181,7 +181,7 @@ export function alternarDia(boton) {
 
 export const AVISO_RESERVA = {
   datos: 'Faltan el nombre o el email.',
-  'ya-tiene-turno': 'Ese día ya tenés un turno reservado.',
+  'ya-tiene-turno': 'Ya tenés un turno reservado ese día. Chequeá tu correo: ahí está la confirmación.',
   'sin-horario': 'Ese día no tiene horarios.',
   ocupado: 'Ese horario ya no está libre.',
 };

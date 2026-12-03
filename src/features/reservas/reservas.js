@@ -5,7 +5,13 @@ import { escapeAttr } from '../../lib/dom.js';
 import { switchTab } from '../../router.js';
 import { state } from '../../state.js';
 import { pantallaReservaConfirmada } from './confirmacionPrimera.js';
-import { agendarCalendario, anotarTurnoRemoto, escucharLlamadas, traerLlamadas } from './llamadasSync.js';
+import {
+  agendarCalendario,
+  anotarTurnoRemoto,
+  avisoDeGuardarTurno,
+  escucharLlamadas,
+  traerLlamadas,
+} from './llamadasSync.js';
 import {
   alternarDia,
   AVISO_RESERVA,
@@ -422,9 +428,9 @@ window.confirmAppBooking = async function (e) {
   const jornada = jornadas.find((j) => j.agendaId === turno.agendaId && j.fecha === turno.fecha);
   try {
     await anotarTurnoRemoto(turno, jornada);
-  } catch {
+  } catch (error) {
     guardarAgenda(jornadas, turnos);
-    alert('No se pudo guardar el turno. Probá de nuevo.');
+    alert(avisoDeGuardarTurno(error));
     if (btn) {
       btn.disabled = false;
       btn.textContent = 'Agendar llamada';
