@@ -33,6 +33,10 @@ const MIGRACION_REALTIME = readFileSync(
   new URL('../../../../supabase/migrations/20261102000000_realtime_entrenamiento.sql', import.meta.url),
   'utf8',
 );
+const MIGRACION_OBSERVACIONES = readFileSync(
+  new URL('../../../../supabase/migrations/20261202010000_observaciones_alumno.sql', import.meta.url),
+  'utf8',
+);
 
 let db;
 
@@ -43,6 +47,7 @@ beforeAll(async () => {
   await db.exec(MIGRACION);
   await db.exec(MIGRACION_REALTIME);
   await db.exec('grant select, insert, update, delete on all tables in schema public to anon, authenticated');
+  await db.exec(MIGRACION_OBSERVACIONES);
 }, 60_000); // arrancar Postgres en memoria (WASM) puede tardar con la máquina cargada
 
 afterAll(() => db.close());
@@ -302,12 +307,13 @@ describe('realtime del entrenamiento', () => {
     ).rows.map((f) => f.tablename);
 
   it('las series y las sesiones quedan en la publicación de Realtime (las demás tablas no)', async () => {
-    expect(await enPublicacion()).toEqual(['training_sessions', 'training_set_logs']);
+    expect(await enPublicacion()).toEqual(['training_observations', 'training_sessions', 'training_set_logs']);
   });
 
   it('la migración se puede aplicar de nuevo sin duplicar nada', async () => {
     await db.exec(MIGRACION_REALTIME);
-    expect(await enPublicacion()).toEqual(['training_sessions', 'training_set_logs']);
+    await db.exec(MIGRACION_OBSERVACIONES);
+    expect(await enPublicacion()).toEqual(['training_observations', 'training_sessions', 'training_set_logs']);
   });
 
   it('si el proyecto no tiene Realtime (sin publicación) no falla', async () => {
@@ -316,5 +322,19 @@ describe('realtime del entrenamiento', () => {
     await db.exec('create publication supabase_realtime');
     await db.exec(MIGRACION_REALTIME); // vuelve a quedar como antes
     expect(await enPublicacion()).toEqual(['training_sessions', 'training_set_logs']);
+  });
+
+  it('el alumno guarda una observación y otro alumno no la ve', async () => {
+    const id = await ciclo(ANA);
+    await como(
+      ANA,
+      `insert into public.training_observations (cycle_id, student_id, clave, nota) values ($1, $2, 'e1', 'Me molestó el hombro')`,
+      [id, ANA],
+    );
+    const propia = await como(ANA, `select nota from public.training_observations`);
+    expect(propia.rows).toEqual([{ nota: 'Me molestó el hombro' }]);
+    expect((await como(LUIS, `select nota from public.training_observations`)).rows).toEqual([]);
+    const coach = await como(COACH, `select nota from public.training_observations`);
+    expect(coach.rows).toEqual([{ nota: 'Me molestó el hombro' }]);
   });
 });

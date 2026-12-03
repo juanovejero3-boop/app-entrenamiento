@@ -5,6 +5,7 @@
 // instante y no redibuja la pantalla, para no perder el foco al pasar de un campo a otro.
 import { registrarAcciones } from '../../../lib/acciones.js';
 import { escapeAttr as esc } from '../../../lib/dom.js';
+import { modalBase } from '../../../lib/ui.js';
 import { hoyISO } from '../../../lib/fecha.js';
 import { toast } from '../../../lib/ui.js';
 import { cicloActivo } from '../ciclos/ciclos.js';
@@ -123,9 +124,13 @@ export async function abrirPlanAlumno(
 ) {
   const ciclos = await repo.listarCiclos(alumno.id);
   const ciclo = cicloId ? (ciclos.find((c) => c.id === cicloId) ?? null) : cicloActivo(ciclos);
-  const [registro, sesiones] = ciclo
-    ? await Promise.all([repo.cargarRegistroDelCiclo(ciclo.id), repo.cargarSesionesDelCiclo(ciclo.id)])
-    : [{}, {}];
+  const [registro, sesiones, observaciones] = ciclo
+    ? await Promise.all([
+        repo.cargarRegistroDelCiclo(ciclo.id),
+        repo.cargarSesionesDelCiclo(ciclo.id),
+        repo.cargarObservaciones(ciclo.id),
+      ])
+    : [{}, {}, {}];
   const plan = ciclo?.plan.weeks.length ? ciclo.plan : null;
   const videos = plan ? await cargarVideos() : new Map();
   const semana = plan ? semanaActual(plan, hoy) : 0;
@@ -137,6 +142,7 @@ export async function abrirPlanAlumno(
     esperandoProximo: !cicloId && !ciclo && ciclos.some((c) => c.estado === 'finalizado'),
     sinBarra,
     plan,
+    observaciones,
     registro,
     sesiones,
     hoy,
@@ -409,6 +415,33 @@ function crearVista(vista) {
     return `<p data-ultima-marca ${marca ? '' : 'data-sin-marca'} class="text-xs rounded-lg bg-black border border-gray-700 px-2.5 py-1 ${marca ? 'text-gray-200' : 'text-gray-400 italic'}"><i class="fa-solid fa-clock-rotate-left mr-1.5 text-neonRed not-italic"></i>${marca ? `<b class="uppercase tracking-wide text-[10px] text-gray-400">${titulo}</b><br>` : etiqueta ? `<b class="not-italic text-gray-300">${esc(etiqueta)}</b> · ` : ''}${esc(textoUltimaMarca(marca))}</p>`;
   }
 
+  /** Botón para la nota del alumno. En solo lectura se muestra únicamente si ya escribió algo. */
+  function bloqueObservacion(clave, titulo) {
+    const nota = vista.observaciones?.[clave] || '';
+    if (vista.soloLectura && !nota) return '';
+    return `
+      <div data-observacion-bloque class="space-y-1">
+        <button type="button" data-click="alumnoObservacion" data-clave="${esc(clave)}" data-titulo="${esc(titulo)}" class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded border ${nota ? 'border-amber-700 text-amber-200' : 'border-gray-600 text-gray-300'}">${nota && !vista.soloLectura ? 'Editar observación' : nota ? 'Observación' : 'Dejar observación'}</button>
+        ${nota ? `<p data-observacion-texto class="text-sm text-amber-100 bg-amber-950/40 border border-amber-900 rounded-lg px-2.5 py-1.5 whitespace-pre-line">${esc(nota)}</p>` : ''}
+      </div>`;
+  }
+
+  function abrirObservacion(clave, titulo) {
+    vistaDeObservacion = vista;
+    const nota = vista.observaciones?.[clave] || '';
+    const overlay = modalBase();
+    overlay.innerHTML = `
+      <div class="bg-cyberCard border border-gray-700 rounded-2xl p-5 w-full max-w-sm shadow-2xl space-y-3 text-left">
+        <p class="text-[10px] uppercase tracking-wider text-gray-400 font-bold">Observación</p>
+        <p class="text-sm font-black text-white">${esc(titulo)}</p>
+        <textarea data-observacion rows="4" ${vista.soloLectura ? 'disabled' : ''} placeholder="Cómo te sentiste, si algo molestó..." class="w-full bg-black border border-gray-700 rounded-xl p-3 text-sm text-white outline-none focus:border-neonRed disabled:opacity-70">${esc(nota)}</textarea>
+        <div class="flex gap-2">
+          <button type="button" data-click="cerrarModal" class="flex-1 py-3 bg-cyberCarbon border border-gray-700 text-gray-300 font-bold text-xs rounded-xl uppercase tracking-wider">Cerrar</button>
+          ${vista.soloLectura ? '' : `<button type="button" data-click="alumnoGuardarObservacion" data-clave="${esc(clave)}" class="flex-1 py-3 bg-neonRed text-white font-black text-xs rounded-xl uppercase tracking-wider">Guardar</button>`}
+        </div>
+      </div>`;
+  }
+
   const insigniasDe = (ej) =>
     [
       ej.reps && `Reps ${ej.reps}`,
@@ -477,6 +510,7 @@ function crearVista(vista) {
         <span data-ej-resumen ${completo ? 'data-completo="true"' : ''} class="${claseResumen(completo)}">${esc(texto)}</span>
         <i data-ej-flecha class="fa-solid fa-chevron-down text-gray-300 transition ${abierto ? 'rotate-180' : ''}"></i>
       </button>
+      ${bloqueObservacion(`ss:${ids.join('|')}`, `Superserie ${grupo}`)}
       <div class="space-y-2">${leyenda}</div>
       <div data-ej-cuerpo ${abierto ? '' : 'hidden'} class="space-y-2">
         ${marcas}
@@ -533,6 +567,7 @@ function crearVista(vista) {
         ${video ? `<button data-click="materialAbrirLink" data-link="${esc(video)}" data-nombre="${esc(ej.name.trim())}" class="shrink-0 text-[10px] font-bold uppercase px-2 py-1 rounded bg-red-950 border border-neonRed text-neonRed"><i class="fa-solid fa-play mr-1"></i>Demo</button>` : ''}
       </div>
       <button type="button" data-click="alumnoEjercicio" data-e="${esc(ej.id)}" tabindex="-1" class="mt-2 w-full flex flex-wrap gap-1 text-left">${insignias.map((t) => `<span data-insignia class="text-sm font-semibold px-2 py-1 rounded-md bg-black border border-gray-500 text-gray-100">${esc(t)}</span>`).join('')}</button>
+      ${bloqueObservacion(ej.id, ej.name || 'Ejercicio')}
       <div data-ej-columnas ${abierto ? '' : 'hidden'} class="mt-2 pb-1 border-b border-gray-800 space-y-2">${dibujarUltimaMarca(ej)}${dibujarColumnas(ej)}</div>
       </div>
       <div data-ej-cuerpo ${abierto ? '' : 'hidden'} class="space-y-2">
@@ -845,14 +880,16 @@ function crearVista(vista) {
   /** Vuelve a leer lo que anotó el alumno y lo muestra, sin perder el lugar donde se estaba scrolleando. */
   async function refrescarDesdeLaBase() {
     try {
-      const [registro, sesiones] = await Promise.all([
+      const [registro, sesiones, observaciones] = await Promise.all([
         repo.cargarRegistroDelCiclo(vista.cicloId),
         repo.cargarSesionesDelCiclo(vista.cicloId),
+        repo.cargarObservaciones(vista.cicloId),
       ]);
       if (!vista.content.isConnected) return;
       const cambiadas = seriesCambiadas(vista.registro, registro);
       vista.registro = registro;
       vista.sesiones = sesiones;
+      vista.observaciones = observaciones;
       vista.actualizadoEn = new Date();
       seguirALaActividad(cambiadas);
       const alto = window.scrollY;
@@ -999,6 +1036,8 @@ function crearVista(vista) {
     await guardarSesionYRegistro({ conRegistro: false });
   }
 
+  vista.redibujar = dibujar;
+
   return {
     dibujar,
     volver: () => vista.alVolver?.(),
@@ -1027,6 +1066,7 @@ function crearVista(vista) {
         [el.dataset.campo]: 'tiempo' in el.dataset ? conUnidadDeTiempo(el.value) : el.value,
       }),
     check: (el) => alternarEstado(el, 'done'),
+    observacion: (el) => abrirObservacion(el.dataset.clave, el.dataset.titulo),
     omitir: (el) => alternarEstado(el, 'skipped'),
     terminar: terminarDia,
     noEntrene: noEntrenarDia,
@@ -1034,6 +1074,9 @@ function crearVista(vista) {
     pdf: (el) => (vista.plan ? mostrarPdf(el.dataset.tipo, vista.plan, vista.alumno) : undefined),
   };
 }
+
+/** La vista que abrió el cuadro de observación (el botón Guardar queda fuera de la pantalla del plan). */
+let vistaDeObservacion = null;
 
 /** La instancia a la que pertenece el elemento tocado. */
 const instanciaDe = (el) => instancias.get(el.closest('[data-plan-alumno]'));
@@ -1045,6 +1088,26 @@ registrarAcciones({
   alumnoSeguir: (el) => instanciaDe(el)?.seguir(),
   alumnoSerie: (el) => instanciaDe(el)?.serie(el),
   alumnoCheck: (el) => instanciaDe(el)?.check(el),
+  alumnoObservacion: (el) => instanciaDe(el)?.observacion(el),
+  alumnoGuardarObservacion: async (el) => {
+    const vista = vistaDeObservacion;
+    if (!vista || vista.soloLectura || !vista.cicloId) return;
+    const clave = el.dataset.clave;
+    const nota = document.querySelector('#app-modal-overlay [data-observacion]')?.value ?? '';
+    try {
+      await repo.guardarObservacion(vista.cicloId, clave, nota);
+      const texto = nota.trim();
+      if (texto) vista.observaciones[clave] = texto;
+      else delete vista.observaciones[clave];
+      document.getElementById('app-modal-overlay').style.display = 'none';
+      const alto = window.scrollY;
+      vista.redibujar?.();
+      window.scrollTo?.(0, alto);
+    } catch (error) {
+      console.error('No se pudo guardar la observación', error);
+      toast('No se pudo guardar: ' + error.message, false);
+    }
+  },
   alumnoOmitir: (el) => instanciaDe(el)?.omitir(el),
   alumnoEjercicio: (el) => instanciaDe(el)?.ejercicio(el),
   alumnoEjerciciosTodos: (el) => instanciaDe(el)?.ejerciciosTodos(),

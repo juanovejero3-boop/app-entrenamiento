@@ -166,7 +166,7 @@ export function crearRepoSupabase(cliente) {
       exigir(cicloId, 'cicloId');
       // un nombre distinto por suscripción: supabase-js comparte los canales que tienen el mismo nombre
       const canal = cliente.channel(`ciclo-${cicloId}-${crypto.randomUUID().slice(0, 8)}`);
-      for (const tabla of ['training_set_logs', 'training_sessions']) {
+      for (const tabla of ['training_set_logs', 'training_sessions', 'training_observations']) {
         canal.on(
           'postgres_changes',
           { event: '*', schema: 'public', table: tabla, filter: `cycle_id=eq.${cicloId}` },
@@ -175,6 +175,32 @@ export function crearRepoSupabase(cliente) {
       }
       canal.subscribe();
       return () => cliente.removeChannel(canal);
+    },
+
+    /** Observaciones del alumno: clave del ejercicio o de la superserie → texto. */
+    async cargarObservaciones(cicloId) {
+      exigir(cicloId, 'cicloId');
+      const filas = datos(await cliente.from('training_observations').select('clave, nota').eq('cycle_id', cicloId));
+      const mapa = {};
+      for (const fila of filas) mapa[fila.clave] = fila.nota || '';
+      return mapa;
+    },
+
+    /** Guarda la observación. Un texto vacío la borra. */
+    async guardarObservacion(cicloId, clave, nota) {
+      exigir(cicloId, 'cicloId');
+      const alumnoId = await alumnoDe(cicloId);
+      const texto = String(nota ?? '').trim();
+      if (!texto) {
+        datos(await cliente.from('training_observations').delete().eq('cycle_id', cicloId).eq('clave', clave));
+        return;
+      }
+      datos(
+        await cliente.from('training_observations').upsert(
+          { cycle_id: cicloId, student_id: alumnoId, clave, nota: texto, updated_at: new Date().toISOString() },
+          { onConflict: 'cycle_id,clave' },
+        ),
+      );
     },
 
     /** Kg, reps y estado por serie. Vacío si no anotó nada. */

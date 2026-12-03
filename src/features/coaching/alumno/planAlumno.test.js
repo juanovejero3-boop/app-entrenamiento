@@ -182,6 +182,21 @@ describe('vista del alumno: registro de series', () => {
     expect($$('[data-ejercicio="e3"] [data-serie]')).toHaveLength(3); // Fondos: 3 series
   });
 
+  it('deja una observación en el ejercicio y se ve al volver a abrir', async () => {
+    await abrir();
+    $('[data-ejercicio="e1"] [data-click="alumnoObservacion"]').click();
+    const cuadro = document.querySelector('#app-modal-overlay [data-observacion]');
+    cuadro.value = 'Me molestó el hombro';
+    document.querySelector('[data-click="alumnoGuardarObservacion"]').click();
+    await esperar();
+
+    expect($('[data-ejercicio="e1"] [data-observacion-texto]').textContent).toBe('Me molestó el hombro');
+    expect(document.getElementById('app-modal-overlay').style.display).toBe('none');
+
+    await abrir();
+    expect($('[data-ejercicio="e1"] [data-observacion-texto]').textContent).toBe('Me molestó el hombro');
+  });
+
   it('las reps objetivo aparecen como ayuda en el campo de reps', async () => {
     await abrir();
     expect(campo('e1', 1, 'reps').getAttribute('placeholder')).toBe('8-10');

@@ -8,6 +8,7 @@ const CLAVES = {
   training_cycles: ['id'],
   training_sessions: ['cycle_id', 'day_id'],
   training_set_logs: ['cycle_id', 'exercise_id', 'set_n'],
+  training_observations: ['cycle_id', 'clave'],
   nutrition_plans: ['student_id'],
   nutrition_foods: ['id'],
 };
@@ -18,6 +19,7 @@ export function crearClienteFalso() {
     training_cycles: [],
     training_sessions: [],
     training_set_logs: [],
+    training_observations: [],
     nutrition_plans: [],
     nutrition_foods: [],
   };
@@ -150,7 +152,7 @@ export function crearClienteFalso() {
         if (this.tabla === 'training_cycles') {
           // borrado en cascada
           const ids = borrar.map((f) => f.id);
-          for (const hija of ['training_sessions', 'training_set_logs']) {
+          for (const hija of ['training_sessions', 'training_set_logs', 'training_observations']) {
             tablas[hija] = tablas[hija].filter((f) => !ids.includes(f.cycle_id));
           }
         }
