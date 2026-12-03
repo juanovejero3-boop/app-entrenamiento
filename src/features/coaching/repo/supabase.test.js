@@ -330,12 +330,13 @@ describe('repo de Supabase: seguir un ciclo en vivo', () => {
     expect(avisos).toEqual([]);
   });
 
-  it('escucha las dos tablas filtrando por ciclo (así también llegan los borrados)', async () => {
+  it('escucha las series, las sesiones y las observaciones filtrando por ciclo (así también llegan los borrados)', async () => {
     repo.suscribirCiclo(ciclo.id, () => {});
     const escuchas = cliente.canales.flatMap((c) => c.escuchas);
     expect(escuchas.map((e) => [e.tabla, e.filtro])).toEqual([
       ['training_set_logs', `cycle_id=eq.${ciclo.id}`],
       ['training_sessions', `cycle_id=eq.${ciclo.id}`],
+      ['training_observations', `cycle_id=eq.${ciclo.id}`],
     ]);
     expect(cliente.canales.every((c) => c.suscripto)).toBe(true);
   });

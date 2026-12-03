@@ -622,7 +622,7 @@ describe('vista del alumno: terminar sesión', () => {
     campo('e1', 1, 'kg').disabled = false; // aunque le saquen el disabled desde las herramientas del navegador
     escribir(campo('e1', 1, 'kg'), '99');
     await esperar();
-    expect((await registroDe(ALUMNO.id)).e1[1].kg).toBe('');
+    expect((await registroDe(ALUMNO.id)).e1[1].kg).toBe('0');
   });
 
   it('"Reabrir sesión" quita la sesión y deja volver a anotar', async () => {
