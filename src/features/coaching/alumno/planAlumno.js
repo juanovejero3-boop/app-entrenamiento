@@ -10,7 +10,15 @@ import { hoyISO } from '../../../lib/fecha.js';
 import { toast } from '../../../lib/ui.js';
 import { cicloActivo } from '../ciclos/ciclos.js';
 import { GRUPOS_SUPERSERIE, TIPOS_BLOQUE } from '../entrenamiento/catalogos.js';
-import { etiquetasSuperserie, fechasDeSemana, intensidadesDe, kgsDe, rangoDelPlan, semanaActual, textoIntensidad } from '../entrenamiento/plan.js';
+import {
+  etiquetasSuperserie,
+  fechasDeSemana,
+  intensidadesDe,
+  kgsDe,
+  rangoDelPlan,
+  semanaActual,
+  textoIntensidad,
+} from '../entrenamiento/plan.js';
 import { nombreDelAlumno } from '../pdf/alumno.js';
 import { mostrarPdf } from '../pdf/mostrar.js';
 import { repo } from '../repo/index.js';
@@ -450,12 +458,7 @@ function crearVista(vista) {
   }
 
   const insigniasDe = (ej) =>
-    [
-      ej.reps && `Reps ${ej.reps}`,
-      textoIntensidad(ej),
-      ej.rest && `Descanso ${ej.rest}`,
-      ej.tech,
-    ].filter(Boolean);
+    [ej.reps && `Reps ${ej.reps}`, textoIntensidad(ej), ej.rest && `Descanso ${ej.rest}`, ej.tech].filter(Boolean);
 
   /**
    * Una superserie en una sola tarjeta: arriba qué ejercicios la forman (siempre a la vista; tocarlos la despliega) y,
@@ -948,9 +951,7 @@ function crearVista(vista) {
     const escrito = (campo) => fila?.querySelector(`[data-campo="${campo}"]`)?.value.trim() ?? '';
     const kgEscrito = escrito('kg');
     const repsEscritas = escrito('reps');
-    const reps = repsEscritas
-      ? esTiempo(ej?.reps) ? conUnidadDeTiempo(repsEscritas) : repsEscritas
-      : ej?.reps || '';
+    const reps = repsEscritas ? (esTiempo(ej?.reps) ? conUnidadDeTiempo(repsEscritas) : repsEscritas) : ej?.reps || '';
     return { kg: kgEscrito || kgsDe(ej)[numero - 1]?.trim() || '0', reps };
   }
 

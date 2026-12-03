@@ -923,7 +923,9 @@ registrarAcciones({
     return promesa;
   },
   ejercicioKg: (el) =>
-    aplicar(fijarKgDeSerie(actual.plan, ...posicionEjercicio(el), Number(el.dataset.i), el.value), { redibujar: false }),
+    aplicar(fijarKgDeSerie(actual.plan, ...posicionEjercicio(el), Number(el.dataset.i), el.value), {
+      redibujar: false,
+    }),
   ejercicioIntensidad: (el) =>
     aplicar(fijarIntensidadDeSerie(actual.plan, ...posicionEjercicio(el), Number(el.dataset.i), el.value), {
       redibujar: false,

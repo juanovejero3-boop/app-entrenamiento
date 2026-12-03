@@ -141,7 +141,9 @@ export function reemplazarItem(comidas, comidaId, opcionId, itemId, alimento) {
     return {
       ...o,
       items: o.items.map((i) =>
-        i.id === itemId ? { ...i, categoria: alimento.categoria, nombre: alimento.nombre, porcion: alimento.porcion } : i,
+        i.id === itemId
+          ? { ...i, categoria: alimento.categoria, nombre: alimento.nombre, porcion: alimento.porcion }
+          : i,
       ),
     };
   });

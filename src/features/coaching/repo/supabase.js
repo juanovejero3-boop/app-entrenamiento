@@ -196,10 +196,12 @@ export function crearRepoSupabase(cliente) {
         return;
       }
       datos(
-        await cliente.from('training_observations').upsert(
-          { cycle_id: cicloId, student_id: alumnoId, clave, nota: texto, updated_at: new Date().toISOString() },
-          { onConflict: 'cycle_id,clave' },
-        ),
+        await cliente
+          .from('training_observations')
+          .upsert(
+            { cycle_id: cicloId, student_id: alumnoId, clave, nota: texto, updated_at: new Date().toISOString() },
+            { onConflict: 'cycle_id,clave' },
+          ),
       );
     },
 

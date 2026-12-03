@@ -752,8 +752,16 @@ describe('intensidad por serie y cambiar ejercicio', () => {
   const ejDe = (plan) => plan.weeks[0].days[0].blocks[0].exercises[0];
 
   it('con series enteras hay un valor por serie para RPE, RIR y %RM', () => {
-    expect(intensidadesDe(ejDe(con({ intensityType: 'RPE', sets: '3', intensityValue: '8' })))).toEqual(['8', '8', '8']);
-    expect(intensidadesDe(ejDe(con({ intensityType: 'RIR', sets: '3', intensityValue: '2' })))).toEqual(['2', '2', '2']);
+    expect(intensidadesDe(ejDe(con({ intensityType: 'RPE', sets: '3', intensityValue: '8' })))).toEqual([
+      '8',
+      '8',
+      '8',
+    ]);
+    expect(intensidadesDe(ejDe(con({ intensityType: 'RIR', sets: '3', intensityValue: '2' })))).toEqual([
+      '2',
+      '2',
+      '2',
+    ]);
     expect(intensidadesDe(ejDe(con({ intensityType: '%RM', sets: '2', intensityValue: '80' })))).toEqual(['80', '80']);
     expect(textoIntensidad(ejDe(con({ intensityType: 'RIR', sets: '3', intensityValue: '2' })))).toBe('RIR 2');
   });
@@ -765,7 +773,15 @@ describe('intensidad por serie y cambiar ejercicio', () => {
   });
 
   it('fijar la intensidad de una serie deja las demás y el texto las muestra distintas', () => {
-    const plan = fijarIntensidadDeSerie(con({ intensityType: 'RIR', sets: '3', intensityValue: '3' }), 0, 0, 0, 0, 2, '1');
+    const plan = fijarIntensidadDeSerie(
+      con({ intensityType: 'RIR', sets: '3', intensityValue: '3' }),
+      0,
+      0,
+      0,
+      0,
+      2,
+      '1',
+    );
     const ej = ejDe(plan);
     expect(ej.intensidadPorSerie).toEqual(['3', '3', '1']);
     expect(ej.sets).toBe('3');
@@ -773,7 +789,14 @@ describe('intensidad por serie y cambiar ejercicio', () => {
   });
 
   it('cambiar el ejercicio solo cambia el nombre', () => {
-    const base = con({ name: 'Press banca', sets: '4', reps: '8', rest: '90s', intensityType: '%RM', intensityValue: '80' });
+    const base = con({
+      name: 'Press banca',
+      sets: '4',
+      reps: '8',
+      rest: '90s',
+      intensityType: '%RM',
+      intensityValue: '80',
+    });
     const conSerie = fijarIntensidadDeSerie(base, 0, 0, 0, 0, 1, '75');
     const plan = cambiarEjercicio(conSerie, 0, 0, 0, 0, 'Press inclinado');
     expect(ejDe(plan)).toMatchObject({
@@ -795,7 +818,13 @@ describe('intensidad por serie y cambiar ejercicio', () => {
 
   it('normalizar conserva la intensidad por serie y lee el nombre viejo rpePorSerie', () => {
     const plan = normalizarPlan({
-      weeks: [{ days: [{ blocks: [{ exercises: [{ name: 'Press', sets: '2', intensityType: 'RPE', rpePorSerie: ['8', '6'] }] }] }] }],
+      weeks: [
+        {
+          days: [
+            { blocks: [{ exercises: [{ name: 'Press', sets: '2', intensityType: 'RPE', rpePorSerie: ['8', '6'] }] }] },
+          ],
+        },
+      ],
     });
     expect(ejDe(plan).intensidadPorSerie).toEqual(['8', '6']);
   });

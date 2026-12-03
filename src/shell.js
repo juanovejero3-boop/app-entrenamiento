@@ -36,7 +36,11 @@ export function renderApp() {
   }
   // El admin también entrena: reserva su llamada desde la misma pantalla que el alumno.
   ponerBoton(navContainer, { tab: 'llamadas', icono: 'fa-headset', texto: 'Llamadas' }, true);
-  ponerBoton(navContainer, BOTONES_ADMIN.find((boton) => boton.tab === 'admin'), esAdmin);
+  ponerBoton(
+    navContainer,
+    BOTONES_ADMIN.find((boton) => boton.tab === 'admin'),
+    esAdmin,
+  );
   // Si Admin ya estaba en la barra, vuelve a quedar a la derecha.
   const admin = document.getElementById('btn-admin');
   if (admin) navContainer.appendChild(admin);

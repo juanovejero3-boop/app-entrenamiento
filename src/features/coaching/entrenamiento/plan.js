@@ -460,7 +460,12 @@ export function normalizarPlan(dato) {
     reps: texto(e.reps),
     intensityType: TIPOS_INTENSIDAD.includes(e.intensityType) ? e.intensityType : 'RIR',
     intensityValue: texto(e.intensityValue ?? e.intensity),
-    intensidadPorSerie: (Array.isArray(e.intensidadPorSerie) ? e.intensidadPorSerie : Array.isArray(e.rpePorSerie) ? e.rpePorSerie : [])
+    intensidadPorSerie: (Array.isArray(e.intensidadPorSerie)
+      ? e.intensidadPorSerie
+      : Array.isArray(e.rpePorSerie)
+        ? e.rpePorSerie
+        : []
+    )
       .slice(0, 12)
       .map(texto),
     usaKg: e.usaKg === true,
