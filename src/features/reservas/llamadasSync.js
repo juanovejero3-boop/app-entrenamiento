@@ -48,6 +48,24 @@ export function errorAlTraer() {
   return errorDeLectura;
 }
 
+/**
+ * Escucha el aviso de que cambiaron las llamadas y junta varios seguidos en una sola recarga.
+ * Sin repo (tests) no escucha. Devuelve la función para dejar de escuchar.
+ * @param {() => void} alCambiar
+ */
+export function escucharLlamadas(alCambiar) {
+  if (!repo?.escuchar) return () => {};
+  let espera = null;
+  const dejar = repo.escuchar(() => {
+    clearTimeout(espera);
+    espera = setTimeout(alCambiar, 300);
+  });
+  return () => {
+    clearTimeout(espera);
+    dejar();
+  };
+}
+
 export function guardarJornadasRemotas(jornadas) {
   if (!repo) return Promise.resolve();
   return repo.guardarJornadas(jornadas, state.currentUser?.id ?? null);

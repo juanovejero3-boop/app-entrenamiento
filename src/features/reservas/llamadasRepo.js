@@ -194,5 +194,19 @@ export function crearRepoLlamadas(cliente) {
       if (error) throw new Error(await mensajeDeError(error));
       return { calendario: data?.calendario ?? 'error', error: data?.error ?? '' };
     },
+
+    /**
+     * Avisa cuando alguien reserva, cancela, abre horarios o publica una grupal.
+     * La señal no trae nombres ni teléfonos: cada pantalla vuelve a pedir lo que puede ver.
+     * @param {() => void} alCambiar
+     * @returns {() => void}
+     */
+    escuchar(alCambiar) {
+      if (typeof cliente.channel !== 'function') return () => {};
+      const canal = cliente.channel(`llamadas-${crypto.randomUUID().slice(0, 8)}`);
+      canal.on('postgres_changes', { event: '*', schema: 'public', table: 'call_signals' }, () => alCambiar());
+      canal.subscribe();
+      return () => cliente.removeChannel(canal);
+    },
   };
 }

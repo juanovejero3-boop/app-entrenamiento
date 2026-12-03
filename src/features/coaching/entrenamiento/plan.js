@@ -1,4 +1,5 @@
 // Plan de entrenamiento (macrociclo): modelo y operaciones puras.
+import { cantidadDeSeries } from '../alumno/registro.js';
 // Las claves del modelo son las del prototipo del entrenador (weeks/days/blocks/exercises)
 // para poder portar su pantalla e importar planes armados con él.
 //
@@ -15,6 +16,8 @@
  * @property {string} intensityValue
  * @property {string[]} intensidadPorSerie  Valor de cada serie (RIR, RPE o %RM) cuando las series son un número de 1 a 12.
  *                                          Vacío si las series son un rango ("3-4") o no son un número.
+ * @property {boolean} usaKg               Si el coach cargó un kilo de referencia por serie. Apagado por defecto.
+ * @property {string[]} kgPorSerie         Esos kilos, uno por serie. El alumno los ve como ayuda y se guardan si marca la serie sin escribir.
  * @property {string} tech            Técnica de intensidad (Drop Set, Rest-Pause, ...)
  * @property {string} rest            Descanso ("90s", "2 min")
  * @property {string} notes
@@ -161,6 +164,8 @@ const ejercicioEnBlanco = () => ({
   intensityType: 'RIR',
   intensityValue: '',
   intensidadPorSerie: [],
+  usaKg: false,
+  kgPorSerie: [],
   tech: '',
   rest: '',
   notes: '',
@@ -265,6 +270,26 @@ export function fijarIntensidadDeSerie(plan, w, d, b, e, indice, valor) {
   lista[indice] = texto(valor);
   ejercicio.intensidadPorSerie = lista;
   if (lista.every((v) => v === lista[0])) ejercicio.intensityValue = lista[0];
+  return nuevo;
+}
+
+/** Kilos de referencia, uno por serie, solo si el coach los habilitó. Si no, lista vacía. */
+export function kgsDe(ejercicio) {
+  if (!ejercicio?.usaKg) return [];
+  const n = Math.min(cantidadDeSeries(ejercicio), 12);
+  const guardados = Array.isArray(ejercicio.kgPorSerie) ? ejercicio.kgPorSerie : [];
+  return Array.from({ length: n }, (_, i) => texto(guardados[i] ?? ''));
+}
+
+/** Anota el kilo de referencia de una serie. */
+export function fijarKgDeSerie(plan, w, d, b, e, indice, valor) {
+  const nuevo = copiar(plan);
+  const ejercicio = nuevo.weeks[w].days[d].blocks[b].exercises[e];
+  const lista = kgsDe({ ...ejercicio, usaKg: true });
+  if (!lista.length || indice < 0 || indice >= lista.length) return nuevo;
+  lista[indice] = texto(valor);
+  ejercicio.kgPorSerie = lista;
+  ejercicio.usaKg = true;
   return nuevo;
 }
 
@@ -438,6 +463,8 @@ export function normalizarPlan(dato) {
     intensidadPorSerie: (Array.isArray(e.intensidadPorSerie) ? e.intensidadPorSerie : Array.isArray(e.rpePorSerie) ? e.rpePorSerie : [])
       .slice(0, 12)
       .map(texto),
+    usaKg: e.usaKg === true,
+    kgPorSerie: (Array.isArray(e.kgPorSerie) ? e.kgPorSerie : []).slice(0, 12).map(texto),
     tech: texto(e.tech),
     rest: texto(e.rest),
     notes: texto(e.notes),

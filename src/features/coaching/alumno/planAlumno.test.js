@@ -187,6 +187,31 @@ describe('vista del alumno: registro de series', () => {
     expect(campo('e1', 1, 'reps').getAttribute('placeholder')).toBe('8-10');
   });
 
+  it('marcar la serie sin escribir guarda las reps del coach, y los kilos si los cargó', async () => {
+    const plan = planCompleto({ superserie: false });
+    const press = plan.weeks[0].days[0].blocks[0].exercises[0];
+    press.reps = '4/4';
+    press.usaKg = true;
+    press.kgPorSerie = ['20', '22.5', '22.5', '20'];
+    await guardarPlan(plan);
+    await abrir();
+
+    expect(campo('e1', 1, 'reps').getAttribute('inputmode')).toBe('text');
+    expect(campo('e1', 1, 'reps').value).toBe('');
+    expect(campo('e1', 1, 'kg').getAttribute('placeholder')).toBe('20');
+    expect(campo('e1', 2, 'kg').getAttribute('placeholder')).toBe('22.5');
+
+    check('e1', 1).click();
+    await esperar();
+    expect((await registroDe(ALUMNO.id)).e1[1]).toMatchObject({ kg: '20', reps: '4/4', done: true });
+
+    escribir(campo('e1', 2, 'kg'), '25');
+    await esperar();
+    check('e1', 2).click();
+    await esperar();
+    expect((await registroDe(ALUMNO.id)).e1[2]).toMatchObject({ kg: '25', reps: '4/4', done: true });
+  });
+
   it('lo que anota se guarda en el registro del alumno y está al volver a abrir', async () => {
     await abrir();
     escribir(campo('e1', 1, 'kg'), '80');

@@ -11,6 +11,10 @@ const MIGRACION_SCRIPT = readFileSync(
   new URL('../../../supabase/migrations/20261125010000_llamadas_script.sql', import.meta.url),
   'utf8',
 );
+const MIGRACION_AVISO = readFileSync(
+  new URL('../../../supabase/migrations/20261202000000_llamadas_aviso.sql', import.meta.url),
+  'utf8',
+);
 
 const COACH = '00000000-0000-0000-0000-00000000000c';
 const ANA = '00000000-0000-0000-0000-0000000000a1';
@@ -36,6 +40,7 @@ beforeAll(async () => {
   await db.exec(SUPABASE_MINIMO);
   await db.exec(MIGRACION);
   await db.exec(MIGRACION_SCRIPT);
+  await db.exec(MIGRACION_AVISO);
 }, 60_000);
 
 afterAll(() => db.close());
@@ -61,6 +66,7 @@ describe('esquema de llamadas', () => {
   it('la migración se puede aplicar dos veces', async () => {
     await db.exec(MIGRACION);
     await db.exec(MIGRACION_SCRIPT);
+    await db.exec(MIGRACION_AVISO);
   });
 
   it('cualquiera lee el script del coach y solo el admin lo cambia', async () => {
@@ -150,5 +156,31 @@ describe('esquema de llamadas', () => {
 
     const coach = await como(COACH, 'select telefono from public.call_bookings order by telefono');
     expect(coach.rows.map((fila) => fila.telefono)).toEqual(['111', '222']);
+  });
+
+  it('reservar mueve el aviso, cualquiera lo lee y nadie lo escribe', async () => {
+    await db.exec(`update public.call_signals set updated_at = '2000-01-01'`);
+    await db.query(
+      `insert into public.call_bookings (agenda, fecha, hora, duracion_min, descanso_min, nombre, email)
+       values ('primera', '2026-12-22', '10:00', 20, 0, 'Ana', 'ana@test.com')`,
+    );
+    const { rows } = await db.query(`select updated_at from public.call_signals where id = 'llamadas'`);
+    expect(new Date(rows[0].updated_at).getUTCFullYear()).toBeGreaterThan(2000);
+
+    const publico = await como(null, `select id from public.call_signals`);
+    expect(publico.rows).toEqual([{ id: 'llamadas' }]);
+    await expect(como(ANA, `update public.call_signals set updated_at = now()`)).rejects.toThrow();
+    const sigue = await db.query(`select id from public.call_signals`);
+    expect(sigue.rows.map((fila) => fila.id)).toEqual(['llamadas']);
+  });
+
+  it('el aviso entra en Realtime y la migración se puede repetir', async () => {
+    await db.exec('drop publication if exists supabase_realtime');
+    await db.exec('create publication supabase_realtime');
+    await db.exec(MIGRACION_AVISO);
+    const { rows } = await db.query(
+      `select tablename from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'call_signals'`,
+    );
+    expect(rows).toEqual([{ tablename: 'call_signals' }]);
   });
 });

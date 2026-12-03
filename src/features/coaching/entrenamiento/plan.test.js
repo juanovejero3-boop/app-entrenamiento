@@ -24,6 +24,8 @@ import {
   eliminarSemana,
   etiquetasSuperserie,
   fijarIntensidadDeSerie,
+  fijarKgDeSerie,
+  kgsDe,
   cambiarEjercicio,
   intensidadesDe,
   textoIntensidad,
@@ -475,6 +477,8 @@ describe('normalizarPlan', () => {
       intensityType: 'RIR',
       intensityValue: '',
       intensidadPorSerie: [],
+      usaKg: false,
+      kgPorSerie: [],
       tech: '',
       rest: '',
       notes: '',
@@ -779,6 +783,14 @@ describe('intensidad por serie y cambiar ejercicio', () => {
       rest: '90s',
       intensidadPorSerie: ['80', '75', '80', '80'],
     });
+  });
+
+  it('los kilos por serie arrancan apagados y, al habilitarlos, hay uno por serie', () => {
+    const apagado = ejDe(con({ sets: '4', reps: '4/4' }));
+    expect(kgsDe(apagado)).toEqual([]);
+    const plan = fijarKgDeSerie(con({ sets: '4', usaKg: true }), 0, 0, 0, 0, 0, '20');
+    expect(ejDe(plan).kgPorSerie[0]).toBe('20');
+    expect(kgsDe(ejDe(plan))).toEqual(['20', '', '', '']);
   });
 
   it('normalizar conserva la intensidad por serie y lee el nombre viejo rpePorSerie', () => {

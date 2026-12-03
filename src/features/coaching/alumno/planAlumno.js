@@ -9,7 +9,7 @@ import { hoyISO } from '../../../lib/fecha.js';
 import { toast } from '../../../lib/ui.js';
 import { cicloActivo } from '../ciclos/ciclos.js';
 import { GRUPOS_SUPERSERIE, TIPOS_BLOQUE } from '../entrenamiento/catalogos.js';
-import { etiquetasSuperserie, fechasDeSemana, intensidadesDe, rangoDelPlan, semanaActual, textoIntensidad } from '../entrenamiento/plan.js';
+import { etiquetasSuperserie, fechasDeSemana, intensidadesDe, kgsDe, rangoDelPlan, semanaActual, textoIntensidad } from '../entrenamiento/plan.js';
 import { nombreDelAlumno } from '../pdf/alumno.js';
 import { mostrarPdf } from '../pdf/mostrar.js';
 import { repo } from '../repo/index.js';
@@ -581,9 +581,15 @@ function crearVista(vista) {
   }
 
   /** Reps de la serie. Si son segundos se escribe solo el número (el teclado del celular no tiene comillas) y la unidad se ve fija. */
+  /** Teclado numérico si las reps son un número o un rango. Si traen una barra (4/4), el teclado completo, que sí la tiene. */
+  function tecladoDeReps(reps) {
+    if (esTiempo(reps)) return 'decimal';
+    return /^[\d\s.,\-–—]*$/.test(String(reps ?? '')) ? 'numeric' : 'text';
+  }
+
   function campoReps(ej, serie, pos, dis, n, extra = '') {
     const tiempo = esTiempo(ej.reps);
-    const campo = `<input data-change="alumnoSerie" ${pos} data-campo="reps" ${tiempo ? 'data-tiempo ' : ''}type="text" inputmode="${tiempo ? 'decimal' : 'numeric'}" placeholder="${esc(tiempo ? sinUnidadDeTiempo(ej.reps) : ej.reps || '-')}" value="${esc(tiempo ? sinUnidadDeTiempo(serie.reps) : serie.reps)}" ${dis} class="${claseInput}${tiempo ? ' pr-7' : ''}${extra}" aria-label="${tiempo ? 'Segundos' : 'Repeticiones'} de la serie ${n}">`;
+    const campo = `<input data-change="alumnoSerie" ${pos} data-campo="reps" ${tiempo ? 'data-tiempo ' : ''}type="text" inputmode="${tecladoDeReps(ej.reps)}" placeholder="${esc(tiempo ? sinUnidadDeTiempo(ej.reps) : ej.reps || '-')}" value="${esc(tiempo ? sinUnidadDeTiempo(serie.reps) : serie.reps)}" ${dis} class="${claseInput}${tiempo ? ' pr-7' : ''}${extra}" aria-label="${tiempo ? 'Segundos' : 'Repeticiones'} de la serie ${n}">`;
     return tiempo
       ? `<div class="relative">${campo}<span data-unidad-tiempo class="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 pointer-events-none">seg</span></div>`
       : campo;
@@ -603,10 +609,11 @@ function crearVista(vista) {
     const pos = `data-e="${esc(ej.id)}" data-n="${n}"`;
     // En una superserie los campos son un poco más bajos: hay muchas filas y el nombre del ejercicio ya ocupa una línea
     const compacto = nombre ? ' !py-1.5' : '';
+    const kilo = kgsDe(ej)[n - 1]?.trim() || '';
     const intensidad = intensidadesDe(ej)[n - 1]?.trim();
     const marcaIntensidad = intensidad ? `${ej.intensityType} ${intensidad}` : '';
     const campos = `
-        <input data-change="alumnoSerie" ${pos} data-campo="kg" type="text" inputmode="decimal" placeholder="0" value="${esc(serie.kg)}" ${dis} class="${claseInput}${compacto}" aria-label="Kg de la serie ${n}">
+        <input data-change="alumnoSerie" ${pos} data-campo="kg" type="text" inputmode="decimal" placeholder="${esc(kilo)}" value="${esc(serie.kg)}" ${dis} class="${claseInput}${compacto}" aria-label="Kg de la serie ${n}">
         ${campoReps(ej, serie, pos, dis, n, compacto)}
         <button data-click="alumnoCheck" ${pos} aria-pressed="${serie.done}" ${dis} class="${claseCheck(serie.done)} disabled:opacity-60" aria-label="Serie ${n} hecha"><i class="fa-solid fa-circle-check"></i></button>
         <button data-click="alumnoOmitir" ${pos} aria-pressed="${serie.skipped}" ${dis} class="${claseOmitir(serie.skipped)} disabled:opacity-60" aria-label="Serie ${n}: no la hice" title="No la hice"><i class="fa-solid fa-circle-xmark"></i></button>`;
@@ -877,11 +884,43 @@ function crearVista(vista) {
     };
   }
 
+  function ejercicioPorId(id) {
+    for (const semana of vista.plan?.weeks ?? []) {
+      for (const dia of semana.days) {
+        for (const bloque of dia.blocks) {
+          const encontrado = bloque.exercises.find((ej) => ej.id === id);
+          if (encontrado) return encontrado;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Lo que queda anotado al marcar la serie hecha. Si el campo está vacío, usa lo que se ve de ayuda:
+   * las reps del coach (aunque sean 4/4) y el kilo de referencia, si lo cargó.
+   */
+  function prescritoDe(ejercicioId, numero) {
+    const ej = ejercicioPorId(ejercicioId);
+    const fila = [...vista.content.querySelectorAll('[data-serie]')].find(
+      (f) => f.dataset.serie === `${ejercicioId}-${numero}`,
+    );
+    const escrito = (campo) => fila?.querySelector(`[data-campo="${campo}"]`)?.value.trim() ?? '';
+    const kgEscrito = escrito('kg');
+    const repsEscritas = escrito('reps');
+    const reps = repsEscritas
+      ? esTiempo(ej?.reps) ? conUnidadDeTiempo(repsEscritas) : repsEscritas
+      : ej?.reps || '';
+    return { kg: kgEscrito || kgsDe(ej)[numero - 1]?.trim() || '', reps };
+  }
+
   /** Hecha / "no la hice": tocar el estado activo lo vuelve a pendiente. */
   function alternarEstado(boton, campo) {
     const { e, n } = boton.dataset;
-    const activa = serieDe(vista.registro, e, Number(n))[campo];
-    return anotarSerie(e, Number(n), { [campo]: !activa });
+    const numero = Number(n);
+    const activa = serieDe(vista.registro, e, numero)[campo];
+    if (campo === 'done' && !activa) return anotarSerie(e, numero, { done: true, ...prescritoDe(e, numero) });
+    return anotarSerie(e, numero, { [campo]: !activa });
   }
 
   /** Guarda las sesiones (y el registro si cambió); si no se puede, avisa en lugar de perder el dato. */

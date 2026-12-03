@@ -21,6 +21,7 @@ import {
   anotarTurnoRemoto,
   cancelarTurnoRemoto,
   errorAlTraer,
+  escucharLlamadas,
   traerLlamadas,
 } from './llamadasSync.js';
 
@@ -154,6 +155,22 @@ function dibujar() {
     </div>`;
 }
 
+let dejarEnVivo = () => {};
+
+function escribiendo() {
+  const activo = document.activeElement;
+  return Boolean(activo && contenido?.contains(activo) && /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName));
+}
+
+function llegarEnVivo() {
+  if (!contenido?.isConnected) {
+    dejarEnVivo();
+    return;
+  }
+  if (actualizando || escribiendo()) return;
+  actualizar();
+}
+
 /** Muestra las llamadas del alumno dentro de `content`. */
 export function renderTabLlamadas(content) {
   contenido = content;
@@ -164,6 +181,8 @@ export function renderTabLlamadas(content) {
   avisoCalendario = '';
   diaElegido = '';
   dibujar();
+  dejarEnVivo();
+  dejarEnVivo = escucharLlamadas(llegarEnVivo);
   actualizar();
 }
 

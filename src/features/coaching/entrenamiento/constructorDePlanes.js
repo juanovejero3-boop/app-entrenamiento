@@ -17,7 +17,9 @@ import {
   actualizarEjercicio,
   cambiarEjercicio,
   fijarIntensidadDeSerie,
+  fijarKgDeSerie,
   intensidadesDe,
+  kgsDe,
   textoIntensidad,
   actualizarPrioridad,
   actualizarReporte,
@@ -107,6 +109,24 @@ function controlesIntensidad(ej, pos) {
         `<label class="min-w-0"><span class="block text-[9px] text-gray-500 uppercase">S${i + 1}</span><input data-change="ejercicioIntensidad" ${pos} data-i="${i}" value="${esc(valor)}" inputmode="decimal" class="${CLASE_CAMPO}"></label>`,
     )
     .join('')}</div>`;
+}
+
+function controlesKg(ej, pos) {
+  const valores = kgsDe(ej);
+  if (!valores.length) return '';
+  return `<div class="grid grid-cols-3 gap-1">${valores
+    .map(
+      (valor, i) =>
+        `<label class="min-w-0"><span class="block text-[9px] text-gray-500 uppercase">S${i + 1}</span><input data-change="ejercicioKg" ${pos} data-i="${i}" value="${esc(valor)}" inputmode="decimal" placeholder="Kg" class="${CLASE_CAMPO}"></label>`,
+    )
+    .join('')}</div>`;
+}
+
+function refrescarKilos(w, d, b, e) {
+  const caja = actual.content.querySelector(`[data-ejercicio="${w}-${d}-${b}-${e}"] [data-kilos]`);
+  if (!caja) return;
+  const ej = actual.plan.weeks[w].days[d].blocks[b].exercises[e];
+  caja.innerHTML = controlesKg(ej, `data-w="${w}" data-d="${d}" data-b="${b}" data-e="${e}"`);
 }
 
 function refrescarIntensidad(w, d, b, e) {
@@ -650,6 +670,11 @@ function dibujarEjercicio(ej, w, d, b, e, etiqueta, cantidad) {
         </label>
         <label><span class="text-[9px] text-gray-500 uppercase">Descanso</span><select ${campo('rest')} class="${claseCampo}">${opcionesDe(descansos, ej.rest, '-')}</select></label>
         <label><span class="text-[9px] text-gray-500 uppercase">Técnica</span><select ${campo('tech')} class="${claseCampo}">${opcionesDe(TECNICAS, ej.tech, 'Ninguna')}</select></label>
+        <label class="col-span-2 md:col-span-5 flex items-center gap-2 text-[11px] text-gray-300">
+          <input type="checkbox" data-change="ejercicioUsaKg" ${pos} ${ej.usaKg ? 'checked' : ''} class="accent-neonRed">
+          Kilos de referencia por serie
+        </label>
+        <div data-kilos class="col-span-2 md:col-span-5 min-w-0">${controlesKg(ej, pos)}</div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <input ${campo('notes')} value="${esc(ej.notes)}" placeholder="Notas" class="${claseCampo} !w-auto min-w-0 flex-1 basis-full sm:basis-0">
@@ -781,6 +806,7 @@ function cambiarCampoEjercicio(el) {
     redibujar: campo === 'group',
   });
   if (campo === 'sets' || campo === 'intensityType') refrescarIntensidad(w, d, b, e);
+  if (campo === 'sets') refrescarKilos(w, d, b, e);
   return promesa;
 }
 
@@ -890,6 +916,14 @@ registrarAcciones({
   ejercicioAntes: (el) => insertarEjercicioEn(el, 0),
   ejercicioDespues: (el) => insertarEjercicioEn(el, 1),
   ejercicioCampo: (el) => cambiarCampoEjercicio(el),
+  ejercicioUsaKg: (el) => {
+    const [w, d, b, e] = posicionEjercicio(el);
+    const promesa = aplicar(actualizarEjercicio(actual.plan, w, d, b, e, { usaKg: el.checked }), { redibujar: false });
+    refrescarKilos(w, d, b, e);
+    return promesa;
+  },
+  ejercicioKg: (el) =>
+    aplicar(fijarKgDeSerie(actual.plan, ...posicionEjercicio(el), Number(el.dataset.i), el.value), { redibujar: false }),
   ejercicioIntensidad: (el) =>
     aplicar(fijarIntensidadDeSerie(actual.plan, ...posicionEjercicio(el), Number(el.dataset.i), el.value), {
       redibujar: false,

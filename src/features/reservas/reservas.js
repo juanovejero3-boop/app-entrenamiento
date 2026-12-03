@@ -5,7 +5,7 @@ import { escapeAttr } from '../../lib/dom.js';
 import { switchTab } from '../../router.js';
 import { state } from '../../state.js';
 import { pantallaReservaConfirmada } from './confirmacionPrimera.js';
-import { agendarCalendario, anotarTurnoRemoto, traerLlamadas } from './llamadasSync.js';
+import { agendarCalendario, anotarTurnoRemoto, escucharLlamadas, traerLlamadas } from './llamadasSync.js';
 import {
   alternarDia,
   AVISO_RESERVA,
@@ -89,10 +89,28 @@ function htmlOfertaPrimera() {
     .join('')}</div>`;
 }
 
+let dejarEnVivoPublica = () => {};
+
+function llegarEnVivoPublica() {
+  if (bookingStep !== 2) return;
+  const content = document.getElementById('app-content');
+  if (!content?.isConnected) {
+    dejarEnVivoPublica();
+    return;
+  }
+  const activo = document.activeElement;
+  if (activo && content.contains(activo) && /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName)) return;
+  traerLlamadas().then(() => {
+    if (bookingStep === 2) window.renderPublicBooking();
+  });
+}
+
 async function startPublicBooking() {
   selectedService = { name: 'Evaluación Inicial & Onboarding', duration: 45 };
   bookingStep = 1; // ESTO FUERZA A QUE ARRANQUE EN EL PASO 1 SÍ O SÍ
   await traerLlamadas();
+  dejarEnVivoPublica();
+  dejarEnVivoPublica = escucharLlamadas(llegarEnVivoPublica);
   window.renderPublicBooking();
 }
 

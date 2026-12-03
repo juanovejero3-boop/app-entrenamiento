@@ -208,7 +208,7 @@ describe('agenda de prueba', () => {
   it('el coach publica una llamada grupal, puede entrar y cancelarla', async () => {
     montarAgenda(raiz);
     irA('grupales');
-    cambiar($('[data-change="grupalFecha"]'), '2026-12-01');
+    cambiar($('[data-change="grupalFecha"]'), '2027-06-01');
     cambiar($('[data-change="grupalHora"]'), '19:00');
     raiz.querySelector('#grupal-enlace').value = 'https://meet.google.com/abc-defg-hij';
     $('[data-click="grupalPublicar"]').click();

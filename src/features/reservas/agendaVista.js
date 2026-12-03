@@ -32,6 +32,7 @@ import {
   publicarGrupalRemoto,
   scriptCompartidoDe,
   scriptListo,
+  escucharLlamadas,
   traerLlamadas,
   urlScript,
 } from './llamadasSync.js';
@@ -397,6 +398,23 @@ function cargarLocal() {
   turnos = agenda.turnos;
 }
 
+let dejarEnVivo = () => {};
+
+function escribiendoEn(contenedor) {
+  const activo = document.activeElement;
+  return Boolean(activo && contenedor?.contains(activo) && /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName));
+}
+
+/** Alguien reservó, canceló o cambió horarios: vuelve a traer, salvo que estén escribiendo. */
+function llegarEnVivo() {
+  if (!raiz?.isConnected) {
+    dejarEnVivo();
+    return;
+  }
+  if (actualizando || escribiendoEn(raiz)) return;
+  actualizar();
+}
+
 /** Muestra la agenda de prueba dentro de `contenedor`. */
 export function montarAgenda(contenedor) {
   raiz = contenedor;
@@ -410,6 +428,8 @@ export function montarAgenda(contenedor) {
   tomarBorrador(tipo.seguimiento);
   errorLectura = '';
   dibujar();
+  dejarEnVivo();
+  dejarEnVivo = escucharLlamadas(llegarEnVivo);
   actualizar();
 }
 
