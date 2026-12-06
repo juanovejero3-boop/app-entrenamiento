@@ -22,6 +22,7 @@ Este directorio contiene las migraciones de la base de datos, versionadas y orde
 | `migrations/20261201000000_grupales_alumnos.sql` | Vuelve a crear la regla que deja ver las llamadas grupales a los alumnos (en producción faltaba y solo las veía el coach). Se prueba en `src/features/reservas/esquemaGrupales.test.js` (PGlite). **Aplicarla en Supabase** (no hace falta desplegar nada) |
 | `migrations/20261202000000_llamadas_aviso.sql` | Una señal sin datos personales (`call_signals`) cada vez que se reserva, se cancela, se abren horarios o se publica una grupal. Las pantallas la escuchan y vuelven a traer lo suyo. Se prueba en `src/features/reservas/esquemaLlamadas.test.js` (PGlite). **Aplicarla en Supabase** (no hace falta desplegar nada) |
 | `migrations/20261202010000_observaciones_alumno.sql` | La observación que el alumno deja en un ejercicio o una superserie (`training_observations`). El coach la lee; el alumno la escribe en su ciclo activo. **Aplicarla en Supabase** |
+| `migrations/20261206000000_notas_coach.sql` | Notas internas del coach por día de entrenamiento (`training_notes`). Solo las ven y escriben los coaches; el alumno nunca. No se editan (se crean y se borran); quién la escribió y cuándo lo pone la base. Entra en Realtime. **Aplicarla en Supabase** |
 
 ## Convención
 

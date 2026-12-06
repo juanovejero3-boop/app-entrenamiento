@@ -111,6 +111,8 @@ export function alinearSemanaVisible(contenedor, { desde = null } = {}) {
  *   soloLectura: modo del coach, sin poder anotar. alVolver: agrega un botón "Volver".
  *   sinBarra: no muestra la barra superior (aviso de lectura y Volver), para usarla dentro de otra pantalla.
  *   hoy: AAAA-MM-DD, para elegir la semana inicial (por defecto, la de hoy).
+ *   notasCoach: muestra debajo de cada día las notas internas del coach (solo la vista del coach: el alumno nunca
+ *   las ve, ni en sus ciclos anteriores en solo lectura).
  *   enVivo: solo con soloLectura; se actualiza cuando el alumno anota algo (Realtime), resalta lo nuevo y
  *   sigue al alumno de día en día. esperaEnVivoMs / resaltadoMs: cuánto se espera para juntar avisos y cuánto
  *   dura el resaltado (se pueden achicar en los tests).
@@ -126,19 +128,21 @@ export async function abrirPlanAlumno(
     alVolver = null,
     hoy = hoyISO(),
     enVivo = false,
+    notasCoach = false,
     esperaEnVivoMs = 300,
     resaltadoMs = 3000,
   } = {},
 ) {
   const ciclos = await repo.listarCiclos(alumno.id);
   const ciclo = cicloId ? (ciclos.find((c) => c.id === cicloId) ?? null) : cicloActivo(ciclos);
-  const [registro, sesiones, observaciones] = ciclo
+  const [registro, sesiones, observaciones, notas] = ciclo
     ? await Promise.all([
         repo.cargarRegistroDelCiclo(ciclo.id),
         repo.cargarSesionesDelCiclo(ciclo.id),
         repo.cargarObservaciones(ciclo.id),
+        notasCoach ? repo.cargarNotas(ciclo.id) : [],
       ])
-    : [{}, {}, {}];
+    : [{}, {}, {}, []];
   const plan = ciclo?.plan.weeks.length ? ciclo.plan : null;
   const videos = plan ? await cargarVideos() : new Map();
   const semana = plan ? semanaActual(plan, hoy) : 0;
@@ -151,6 +155,8 @@ export async function abrirPlanAlumno(
     sinBarra,
     plan,
     observaciones,
+    notasCoach,
+    notas,
     registro,
     sesiones,
     hoy,
@@ -329,6 +335,7 @@ function crearVista(vista) {
     <div class="flex justify-end"><button data-click="alumnoEjerciciosTodos" class="text-[11px] font-bold uppercase tracking-wider text-gray-300 hover:text-neonRed">${textoBotonTodos()}</button></div>
     ${bloques.map(dibujarBloque).join('')}
     ${sesion || vista.soloLectura ? '' : dibujarCierreDeSesion()}
+    ${vista.notasCoach ? dibujarNotasDelDia(dia) : ''}
   `;
   }
 
@@ -455,6 +462,77 @@ function crearVista(vista) {
           ${vista.soloLectura ? '' : `<button type="button" data-click="alumnoGuardarObservacion" data-clave="${esc(clave)}" class="flex-1 py-3 bg-neonRed text-white font-black text-xs rounded-xl uppercase tracking-wider">Guardar</button>`}
         </div>
       </div>`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Notas internas del coach (debajo de cada día; el alumno no las ve)
+  // ---------------------------------------------------------------------------
+
+  function dibujarNotasDelDia(dia) {
+    const delDia = vista.notas.filter((n) => n.diaId === dia.id);
+    const lista = delDia.length
+      ? delDia
+          .map(
+            (n) => `
+        <article data-nota="${esc(n.id)}" class="bg-black/40 border border-gray-800 rounded-lg p-3 space-y-1">
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-[11px] text-gray-400"><span data-nota-fecha>${esc(fechaDeNota(n.creadaEn))}</span>${n.autor ? ` · ${esc(n.autor)}` : ''}</p>
+            <button type="button" data-click="alumnoNotaBorrar" data-id="${esc(n.id)}" title="Borrar nota" aria-label="Borrar nota" class="shrink-0 w-8 h-8 -mt-1 -mr-1 rounded-lg text-gray-500 hover:text-neonRed"><i class="fa-solid fa-trash-can"></i></button>
+          </div>
+          <p data-nota-texto class="text-sm text-gray-100 whitespace-pre-line break-words">${esc(n.nota)}</p>
+        </article>`,
+          )
+          .join('')
+      : '<p class="text-xs text-gray-500 italic">Sin notas para este día.</p>';
+    return `
+    <section data-notas-coach class="rounded-xl border border-sky-900/70 bg-sky-950/20 p-3 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p class="text-[11px] font-black uppercase tracking-wider text-sky-300"><i class="fa-solid fa-lock mr-1.5"></i>Notas del coach</p>
+          <p class="text-[10px] text-gray-400">Internas: el alumno no las ve.</p>
+        </div>
+        <button type="button" data-click="alumnoNotaNueva" data-dia="${esc(dia.id)}" class="${claseBotonChico} shrink-0"><i class="fa-solid fa-plus mr-1"></i>Nota</button>
+      </div>
+      ${lista}
+    </section>`;
+  }
+
+  function abrirNotaNueva(diaId) {
+    const semana = vista.plan?.weeks[vista.w];
+    const dia = semana?.days.find((d) => d.id === diaId);
+    vistaDeNota = { vista, diaId };
+    const overlay = modalBase();
+    overlay.innerHTML = `
+      <div class="bg-cyberCard border border-gray-700 rounded-2xl p-5 w-full max-w-sm shadow-2xl space-y-3 text-left">
+        <p class="text-[10px] uppercase tracking-wider text-sky-300 font-bold"><i class="fa-solid fa-lock mr-1"></i>Nota interna</p>
+        <p class="text-sm font-black text-white">${esc([semana?.name, dia?.name].filter(Boolean).join(' · '))}</p>
+        <textarea data-nota-campo rows="5" maxlength="4000" placeholder="Cómo vino, qué se ajustó, qué mirar la próxima..." class="w-full bg-black border border-gray-700 rounded-xl p-3 text-sm text-white outline-none focus:border-neonRed"></textarea>
+        <p class="text-[10px] text-gray-500">Queda guardada con la fecha y tu nombre. No se edita: si hace falta, se borra y se escribe otra.</p>
+        <div class="flex gap-2">
+          <button type="button" data-click="cerrarModal" class="flex-1 py-3 bg-cyberCarbon border border-gray-700 text-gray-300 font-bold text-xs rounded-xl uppercase tracking-wider">Cancelar</button>
+          <button type="button" data-click="alumnoNotaGuardar" class="flex-1 py-3 bg-neonRed text-white font-black text-xs rounded-xl uppercase tracking-wider">Guardar</button>
+        </div>
+      </div>`;
+    overlay.querySelector('[data-nota-campo]').focus?.();
+  }
+
+  async function borrarNota(id) {
+    const ok = await window.confirm('¿Borrar esta nota? No se puede deshacer.');
+    if (!ok) return;
+    try {
+      await repo.borrarNota(id);
+      vista.notas = vista.notas.filter((n) => n.id !== id);
+      redibujarSinMoverse();
+    } catch (error) {
+      console.error('No se pudo borrar la nota', error);
+      toast('No se pudo borrar: ' + error.message, false);
+    }
+  }
+
+  function redibujarSinMoverse() {
+    const alto = window.scrollY;
+    dibujar();
+    window.scrollTo?.(0, alto);
   }
 
   const insigniasDe = (ej) =>
@@ -886,16 +964,18 @@ function crearVista(vista) {
   /** Vuelve a leer lo que anotó el alumno y lo muestra, sin perder el lugar donde se estaba scrolleando. */
   async function refrescarDesdeLaBase() {
     try {
-      const [registro, sesiones, observaciones] = await Promise.all([
+      const [registro, sesiones, observaciones, notas] = await Promise.all([
         repo.cargarRegistroDelCiclo(vista.cicloId),
         repo.cargarSesionesDelCiclo(vista.cicloId),
         repo.cargarObservaciones(vista.cicloId),
+        vista.notasCoach ? repo.cargarNotas(vista.cicloId) : vista.notas,
       ]);
       if (!vista.content.isConnected) return;
       const cambiadas = seriesCambiadas(vista.registro, registro);
       vista.registro = registro;
       vista.sesiones = sesiones;
       vista.observaciones = observaciones;
+      vista.notas = notas;
       vista.actualizadoEn = new Date();
       seguirALaActividad(cambiadas);
       const alto = window.scrollY;
@@ -1071,6 +1151,13 @@ function crearVista(vista) {
       }),
     check: (el) => alternarEstado(el, 'done'),
     observacion: (el) => abrirObservacion(el.dataset.clave, el.dataset.titulo),
+    notaNueva: (el) => abrirNotaNueva(el.dataset.dia),
+    notaBorrar: (el) => borrarNota(el.dataset.id),
+    notaAgregada: (nota) => {
+      // el aviso en vivo puede haberla traído antes
+      if (!vista.notas.some((n) => n.id === nota.id)) vista.notas = [...vista.notas, nota];
+      redibujarSinMoverse();
+    },
     omitir: (el) => alternarEstado(el, 'skipped'),
     terminar: terminarDia,
     noEntrene: noEntrenarDia,
@@ -1081,6 +1168,18 @@ function crearVista(vista) {
 
 /** La vista que abrió el cuadro de observación (el botón Guardar queda fuera de la pantalla del plan). */
 let vistaDeObservacion = null;
+
+/** La vista y el día del cuadro de nota del coach abierto. */
+let vistaDeNota = null;
+
+const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+/** «sáb 6/12/2026 14:30», en la hora del dispositivo. */
+function fechaDeNota(iso) {
+  const f = new Date(iso);
+  if (Number.isNaN(f.getTime())) return '';
+  const dosCifras = (n) => String(n).padStart(2, '0');
+  return `${DIAS_CORTOS[f.getDay()]} ${f.getDate()}/${f.getMonth() + 1}/${f.getFullYear()} ${dosCifras(f.getHours())}:${dosCifras(f.getMinutes())}`;
+}
 
 /** La instancia a la que pertenece el elemento tocado. */
 const instanciaDe = (el) => instancias.get(el.closest('[data-plan-alumno]'));
@@ -1109,6 +1208,28 @@ registrarAcciones({
       window.scrollTo?.(0, alto);
     } catch (error) {
       console.error('No se pudo guardar la observación', error);
+      toast('No se pudo guardar: ' + error.message, false);
+    }
+  },
+  alumnoNotaNueva: (el) => instanciaDe(el)?.notaNueva(el),
+  alumnoNotaBorrar: (el) => instanciaDe(el)?.notaBorrar(el),
+  alumnoNotaGuardar: async () => {
+    const abierta = vistaDeNota;
+    if (!abierta?.vista.notasCoach || !abierta.vista.cicloId) return;
+    const overlay = document.getElementById('app-modal-overlay');
+    const campo = overlay?.querySelector('[data-nota-campo]');
+    const texto = campo?.value.trim() ?? '';
+    if (!texto) {
+      campo?.focus?.();
+      return;
+    }
+    try {
+      const nota = await repo.agregarNota(abierta.vista.cicloId, abierta.diaId, texto);
+      overlay.style.display = 'none';
+      vistaDeNota = null;
+      instancias.get(abierta.vista.content)?.notaAgregada(nota);
+    } catch (error) {
+      console.error('No se pudo guardar la nota', error);
       toast('No se pudo guardar: ' + error.message, false);
     }
   },

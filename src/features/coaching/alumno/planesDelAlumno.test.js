@@ -320,3 +320,19 @@ describe('planes del alumno: modo lectura del coach', () => {
     expect($$('[data-ciclo-anterior]')).toHaveLength(1);
   });
 });
+
+describe('planes del alumno: notas internas del coach', () => {
+  it('con notasCoach se ven en el ciclo activo y en los anteriores; sin la opción, en ninguno', async () => {
+    const viejo = await repo.crearCiclo(ALUMNO.id, plan('Anterior'), 'finalizado');
+    await repo.crearCiclo(ALUMNO.id, plan('Actual'), 'activo');
+
+    await abrir();
+    await alternar(viejo.id);
+    expect($('[data-notas-coach]')).toBeNull();
+
+    await abrir({ soloLectura: true, notasCoach: true });
+    expect($('[data-plan-activo] [data-notas-coach]')).not.toBeNull();
+    await alternar(viejo.id);
+    expect(contenidoDe(viejo.id).querySelector('[data-notas-coach]')).not.toBeNull();
+  });
+});

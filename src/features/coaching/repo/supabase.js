@@ -8,6 +8,7 @@ import { normalizarSesiones } from '../alumno/sesiones.js';
 import { normalizarPlan } from '../entrenamiento/plan.js';
 
 /** @typedef {'borrador' | 'activo' | 'finalizado'} EstadoCiclo */
+/** Nota interna del coach sobre un día de entrenamiento (el alumno no la ve). @typedef {{ id: string, diaId: string, nota: string, creadaEn: string, autor: string }} NotaDelCoach */
 /**
  * @typedef {{
  *   id: string, alumnoId: string, estado: EstadoCiclo,
@@ -42,6 +43,17 @@ function aplanarRegistro(registro) {
     for (const [n, serie] of Object.entries(series)) plano[`${ejercicio}|${n}`] = { ejercicio, n: Number(n), ...serie };
   }
   return plano;
+}
+
+/** @returns {NotaDelCoach} */
+function aNota(fila) {
+  return {
+    id: fila.id,
+    diaId: fila.day_id,
+    nota: fila.nota,
+    creadaEn: fila.created_at,
+    autor: fila.author_name || '',
+  };
 }
 
 /** @returns {Ciclo} */
@@ -166,7 +178,7 @@ export function crearRepoSupabase(cliente) {
       exigir(cicloId, 'cicloId');
       // un nombre distinto por suscripción: supabase-js comparte los canales que tienen el mismo nombre
       const canal = cliente.channel(`ciclo-${cicloId}-${crypto.randomUUID().slice(0, 8)}`);
-      for (const tabla of ['training_set_logs', 'training_sessions', 'training_observations']) {
+      for (const tabla of ['training_set_logs', 'training_sessions', 'training_observations', 'training_notes']) {
         canal.on(
           'postgres_changes',
           { event: '*', schema: 'public', table: tabla, filter: `cycle_id=eq.${cicloId}` },
@@ -203,6 +215,47 @@ export function crearRepoSupabase(cliente) {
             { onConflict: 'cycle_id,clave' },
           ),
       );
+    },
+
+    // -----------------------------------------------------------------------
+    // Notas internas del coach (solo las ven los coaches: lo decide la base)
+    // -----------------------------------------------------------------------
+
+    /** Las notas del ciclo, de la más vieja a la más nueva. @returns {Promise<NotaDelCoach[]>} */
+    async cargarNotas(cicloId) {
+      exigir(cicloId, 'cicloId');
+      const filas = datos(
+        await cliente
+          .from('training_notes')
+          .select('id, day_id, nota, created_at, author_name')
+          .eq('cycle_id', cicloId)
+          .order('created_at', { ascending: true }),
+      );
+      return filas.map(aNota);
+    },
+
+    /** Agrega una nota al día `diaId`. Quién la escribe y cuándo lo pone la base. @returns {Promise<NotaDelCoach>} */
+    async agregarNota(cicloId, diaId, nota) {
+      exigir(cicloId, 'cicloId');
+      exigir(diaId, 'diaId');
+      const texto = String(nota ?? '').trim();
+      if (!texto) throw new Error('La nota está vacía');
+      const alumnoId = await alumnoDe(cicloId);
+      const fila = datos(
+        await cliente
+          .from('training_notes')
+          .insert({ cycle_id: cicloId, student_id: alumnoId, day_id: diaId, nota: texto })
+          .select('id, day_id, nota, created_at, author_name')
+          .single(),
+      );
+      return aNota(fila);
+    },
+
+    /** Borra una nota. Las notas no se editan: se borran y se escribe otra. */
+    async borrarNota(id) {
+      exigir(id, 'id de la nota');
+      const filas = datos(await cliente.from('training_notes').delete().eq('id', id).select('id'));
+      if (!filas.length) throw new Error('No se pudo borrar la nota (ya no está o no tenés permiso)');
     },
 
     /** Kg, reps y estado por serie. Vacío si no anotó nada. */

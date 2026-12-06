@@ -195,7 +195,13 @@ function reporte(id) {
 
 function ver(id) {
   const { content, alumno, hoy } = actual;
-  return abrirPlanAlumno(content, alumno, { cicloId: id, soloLectura: true, alVolver: reabrirLista, hoy });
+  return abrirPlanAlumno(content, alumno, {
+    cicloId: id,
+    soloLectura: true,
+    notasCoach: true,
+    alVolver: reabrirLista,
+    hoy,
+  });
 }
 
 async function crear() {

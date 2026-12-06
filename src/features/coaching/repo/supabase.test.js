@@ -330,13 +330,14 @@ describe('repo de Supabase: seguir un ciclo en vivo', () => {
     expect(avisos).toEqual([]);
   });
 
-  it('escucha las series, las sesiones y las observaciones filtrando por ciclo (así también llegan los borrados)', async () => {
+  it('escucha las series, las sesiones, las observaciones y las notas del coach filtrando por ciclo (así también llegan los borrados)', async () => {
     repo.suscribirCiclo(ciclo.id, () => {});
     const escuchas = cliente.canales.flatMap((c) => c.escuchas);
     expect(escuchas.map((e) => [e.tabla, e.filtro])).toEqual([
       ['training_set_logs', `cycle_id=eq.${ciclo.id}`],
       ['training_sessions', `cycle_id=eq.${ciclo.id}`],
       ['training_observations', `cycle_id=eq.${ciclo.id}`],
+      ['training_notes', `cycle_id=eq.${ciclo.id}`],
     ]);
     expect(cliente.canales.every((c) => c.suscripto)).toBe(true);
   });
@@ -363,5 +364,70 @@ describe('repo de Supabase: seguir un ciclo en vivo', () => {
 
   it('exige el ciclo', () => {
     expect(() => repo.suscribirCiclo('', () => {})).toThrow('cicloId');
+  });
+});
+
+describe('repo de Supabase: notas internas del coach', () => {
+  let ciclo;
+  beforeEach(async () => {
+    ciclo = await repo.crearCiclo(ANA, planDe('Fuerza'), 'activo');
+  });
+
+  it('un ciclo sin notas devuelve una lista vacía', async () => {
+    expect(await repo.cargarNotas(ciclo.id)).toEqual([]);
+  });
+
+  it('agrega una nota a un día y la devuelve con su fecha y su autor', async () => {
+    const nota = await repo.agregarNota(ciclo.id, 'd1', '  Venía cansada, bajé el volumen  ');
+
+    expect(nota).toMatchObject({ diaId: 'd1', nota: 'Venía cansada, bajé el volumen' });
+    expect(nota.id).toBeTruthy();
+    expect(nota.creadaEn).toBeTruthy();
+    expect(filasDe('training_notes')).toMatchObject([
+      { cycle_id: ciclo.id, student_id: ANA, day_id: 'd1', nota: 'Venía cansada, bajé el volumen' },
+    ]);
+    // quién la escribió lo decide la base: el navegador no lo manda
+    expect(filasDe('training_notes')[0]).not.toHaveProperty('author_id');
+  });
+
+  it('las lista de la más vieja a la más nueva, solo las de ese ciclo', async () => {
+    const otro = await repo.crearCiclo(LUIS, planDe('De Luis'), 'activo');
+    await repo.agregarNota(ciclo.id, 'd2', 'Primera');
+    await repo.agregarNota(otro.id, 'd1', 'De Luis');
+    await repo.agregarNota(ciclo.id, 'd1', 'Segunda');
+
+    const notas = await repo.cargarNotas(ciclo.id);
+    expect(notas.map((n) => [n.diaId, n.nota])).toEqual([
+      ['d2', 'Primera'],
+      ['d1', 'Segunda'],
+    ]);
+  });
+
+  it('trae el nombre de quien la escribió', async () => {
+    await repo.agregarNota(ciclo.id, 'd1', 'Ok');
+    filasDe('training_notes')[0].author_name = 'Juan Coach';
+    expect((await repo.cargarNotas(ciclo.id))[0].autor).toBe('Juan Coach');
+  });
+
+  it('no guarda una nota vacía', async () => {
+    await expect(repo.agregarNota(ciclo.id, 'd1', '   ')).rejects.toThrow(/vacía/);
+    expect(filasDe('training_notes')).toEqual([]);
+  });
+
+  it('borra una nota', async () => {
+    const nota = await repo.agregarNota(ciclo.id, 'd1', 'Borrame');
+    await repo.agregarNota(ciclo.id, 'd1', 'Quedo');
+    await repo.borrarNota(nota.id);
+    expect((await repo.cargarNotas(ciclo.id)).map((n) => n.nota)).toEqual(['Quedo']);
+  });
+
+  it('avisa si la base no la dejó borrar (sin permiso o ya no estaba)', async () => {
+    await expect(repo.borrarNota('no-existe')).rejects.toThrow(/No se pudo borrar/);
+  });
+
+  it('al borrar el ciclo se van sus notas', async () => {
+    await repo.agregarNota(ciclo.id, 'd1', 'Nota');
+    await repo.eliminarCiclo(ciclo.id);
+    expect(filasDe('training_notes')).toEqual([]);
   });
 });

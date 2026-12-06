@@ -15,7 +15,7 @@ const contextos = new WeakMap();
  * @param {HTMLElement} content
  * @param {{ id: string, name?: string, email?: string }} alumno
  * @param {{
- *   soloLectura?: boolean, alVolver?: (() => void) | null, hoy?: string,
+ *   soloLectura?: boolean, alVolver?: (() => void) | null, hoy?: string, notasCoach?: boolean,
  *   alVerReporte?: ((ciclo: import('../repo/supabase.js').Ciclo) => void) | null
  * }} [opciones]
  *   las mismas que `abrirPlanAlumno` (menos `cicloId`), y `alVerReporte`: qué hacer al tocar «Ver mi reporte» en un
@@ -32,7 +32,13 @@ export async function abrirPlanesDelAlumno(content, alumno, opciones = {}) {
   content.dataset.planesAlumno = 'true';
   // El reporte lo ve el alumno solo cuando el ciclo ya terminó (el coach lo ve desde la lista de ciclos, en cualquier momento)
   const alVerReporte = opciones.soloLectura ? null : (opciones.alVerReporte ?? null);
-  contextos.set(content, { alumno, hoy: opciones.hoy, alVerReporte, anteriores });
+  contextos.set(content, {
+    alumno,
+    hoy: opciones.hoy,
+    alVerReporte,
+    anteriores,
+    notasCoach: Boolean(opciones.notasCoach),
+  });
   content.innerHTML = `
     <div class="space-y-6">
       ${dibujarActivo(activo, plegarActivo)}
@@ -106,6 +112,7 @@ async function alternar(boton) {
       cicloId: boton.dataset.id,
       soloLectura: true,
       sinBarra: true,
+      notasCoach: contexto.notasCoach,
       hoy: contexto.hoy,
     });
   } catch (error) {

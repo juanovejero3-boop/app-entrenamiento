@@ -361,6 +361,7 @@ describe('ciclos del alumno: editar y ver', () => {
     expect(content.textContent).toContain('Hipertrofia base');
     expect($('[data-click="alumnoCheck"]')).not.toBeNull();
     expect($$('[data-click="alumnoCheck"]').every((x) => x.disabled)).toBe(true);
+    expect($('[data-notas-coach]')).not.toBeNull(); // el coach ve sus notas internas debajo del día
 
     await click($('[data-click="alumnoVolver"]'));
     expect($('[data-ciclo-nombre]').textContent).toBe('Hipertrofia base');

@@ -208,7 +208,7 @@ async function montarEntrenamientoDelAlumno(content, u) {
   if (!contenedor) return;
   const propio = u.id === state.userProfile?.id;
   try {
-    await abrirPlanesDelAlumno(contenedor, u, { soloLectura: !propio, enVivo: !propio });
+    await abrirPlanesDelAlumno(contenedor, u, { soloLectura: !propio, enVivo: !propio, notasCoach: !propio });
   } catch (error) {
     console.error('No se pudo cargar el entrenamiento del alumno', error);
     contenedor.innerHTML = `<p class="text-xs text-red-300">No se pudo cargar el entrenamiento: ${escapeAttr(error.message)}</p>`;
