@@ -104,6 +104,16 @@ describe('PDF del reporte del ciclo', () => {
     expect(t).toContain('-5 kg (-100 %) · +2 reps');
   });
 
+  it('trae el detalle por sesión de cada ejercicio, con todas las series', () => {
+    const registro2 = { p1: { 1: hecha('60'), 2: { ...hecha('62.5'), reps: '6' } }, p2: { 1: hecha('65') } };
+    const t = textoDe(
+      docReporte(plan, ALUMNO, calcularReporte(plan, registro2, sesiones), { fecha: '2026-11-06', estado: 'activo' }),
+    );
+    expect(t).toMatch(/DETALLE POR SESI[ÓO]N/i);
+    expect(t).toContain('60×8 · 62,5×6');
+    expect(t).toContain('Semana 1 · Lunes 19/10');
+  });
+
   it('lo que más subió se destaca si hay mejoras', () => {
     expect(texto()).toMatch(/LO QUE M[ÁA]S SUBI[ÓO]/i);
   });

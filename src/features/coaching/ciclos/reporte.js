@@ -58,7 +58,7 @@ function sesionDeEjercicio(ejercicio, registro) {
       // Sin repeticiones anotadas, las del plan (lo mismo que anota la app al marcarla hecha con el campo vacío)
       const repsTexto = String(serie.reps ?? '').trim() || String(ejercicio.reps ?? '').trim();
       const reps = repeticiones(repsTexto);
-      hechas.push({ kg: numero(serie.kg), reps: reps?.comparar ?? null, repsTotal: reps?.total ?? null, repsTexto });
+      hechas.push({ n, kg: numero(serie.kg), reps: reps?.comparar ?? null, repsTotal: reps?.total ?? null, repsTexto });
     }
   }
   return hechas;
@@ -139,16 +139,22 @@ export function calcularReporte(plan, registro, sesiones) {
 
   // --- Carga por ejercicio, uniendo las apariciones por nombre ---
   const porNombre = new Map();
-  for (const { ejercicios } of dias) {
+  for (const { dia, semana, ejercicios } of dias) {
     for (const ej of ejercicios) {
       const clave = plano(ej.name ?? '');
       if (!clave) continue;
       if (!porNombre.has(clave)) porNombre.set(clave, { nombre: ej.name.trim(), apariciones: [] });
-      porNombre.get(clave).apariciones.push(sesionDeEjercicio(ej, registro));
+      porNombre.get(clave).apariciones.push({
+        semana: semana.name,
+        dia: dia.name,
+        fecha: sesiones[dia.id]?.fecha ?? null,
+        hechas: sesionDeEjercicio(ej, registro),
+      });
     }
   }
   const ejercicios = [...porNombre.values()].map(({ nombre, apariciones }) => {
-    const conSeries = apariciones.filter((hechas) => hechas.length);
+    const conDetalle = apariciones.filter((a) => a.hechas.length);
+    const conSeries = conDetalle.map((a) => a.hechas);
     const marcas = conSeries.map(marcaDeSesion).filter(Boolean);
     const inicio = marcas[0] ?? null;
     const fin = marcas.at(-1) ?? null;
@@ -173,6 +179,12 @@ export function calcularReporte(plan, registro, sesiones) {
       cambioKg,
       cambioPct: cambioKg === null || !(inicio.kg > 0) ? null : Math.round((cambioKg / inicio.kg) * 100),
       cambioReps: comparable && inicio.reps !== null && fin.reps !== null ? fin.reps - inicio.reps : null,
+      detalle: conDetalle.map(({ semana, dia, fecha, hechas }) => ({
+        semana,
+        dia,
+        fecha,
+        series: hechas.map((h) => ({ n: h.n, kg: h.kg ?? 0, reps: h.repsTexto })),
+      })),
     };
   });
 
@@ -205,6 +217,12 @@ const conSigno = (n) => `${n > 0 ? '+' : ''}${n}`;
 /** «62,5 kg × 8», «0 kg × 6/6» o «10 kg × 20"»; solo «10 kg» si no hay repeticiones. */
 export function textoDeCarga(kilos, reps) {
   return `${kg(kilos)}${reps == null || reps === '' ? '' : ` × ${reps}`}`;
+}
+
+/** Las series de una sesión: «60×10 · 62,5×8 · 0×6/6»; sin repeticiones, «20 kg». */
+export function textoDeSeries(series) {
+  const numeroConComa = (n) => String(n).replace('.', ',');
+  return series.map((s) => (s.reps ? `${numeroConComa(s.kg)}×${s.reps}` : kg(s.kg))).join(' · ');
 }
 
 /**

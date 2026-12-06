@@ -15,7 +15,7 @@ import {
 } from '../pdf/documento.js';
 import { rangoDelPlan } from '../entrenamiento/plan.js';
 import { textoDeSemanas } from './informes.js';
-import { cambioDelEjercicio, mayoresMejoras, textoDeCarga } from './reporte.js';
+import { cambioDelEjercicio, mayoresMejoras, textoDeCarga, textoDeSeries } from './reporte.js';
 
 const ESTADOS = { activo: 'En curso', finalizado: 'Finalizado', borrador: 'Borrador' };
 
@@ -142,6 +142,26 @@ function ejercicios({ ejercicios: lista }) {
   ];
 }
 
+/** Todas las series de cada sesión, por ejercicio: lo que hizo el alumno sin resumir. */
+function detallePorSesion({ ejercicios: lista }) {
+  const conDetalle = lista.filter((e) => e.detalle?.length);
+  if (!conDetalle.length) return [];
+  return [
+    tituloSeccion('Detalle por sesión'),
+    tabla(
+      ['Ejercicio', 'Sesión', 'Series (kg×reps)'],
+      conDetalle.flatMap((e) =>
+        e.detalle.map((d, i) => [
+          i === 0 ? celdaNombre(nombreCorto(e.nombre)) : { text: '' },
+          { text: `${d.semana} · ${d.dia}${d.fecha ? ` ${diaYMes(d.fecha)}` : ''}`, fontSize: 9 },
+          { text: textoDeSeries(d.series), fontSize: 9 },
+        ]),
+      ),
+      [110, 110, '*'],
+    ),
+  ];
+}
+
 /**
  * @param {{ macroName: string, startDate?: string, weeks: object[] }} plan
  * @param {{ name?: string, email?: string }} alumno
@@ -167,7 +187,13 @@ export function docReporte(plan, alumno, reporte, { fecha, estado }) {
     if (reporte.dias.hechos === 0 && reporte.dias.omitidos === 0 && reporte.series.hechas === 0) {
       contenido.push(textoVacio('El alumno todavía no registró entrenamientos en este ciclo.'));
     }
-    contenido.push(resumen(reporte), ...mejoras(reporte.ejercicios), ...semanas(reporte), ...ejercicios(reporte));
+    contenido.push(
+      resumen(reporte),
+      ...mejoras(reporte.ejercicios),
+      ...semanas(reporte),
+      ...ejercicios(reporte),
+      ...detallePorSesion(reporte),
+    );
   }
   return documento(contenido, `Reporte · ${nombreDelAlumno(alumno)} · ${plan.macroName}`);
 }
@@ -250,7 +276,7 @@ export function docInforme(foto, conclusion) {
   }
   contenido.push(...observacionesDelAlumno(foto.observaciones));
   if (foto.notasEnPdf) contenido.push(...notasDelCoach(foto.notas));
-  if (reporte.dias.total > 0) contenido.push(...ejercicios(reporte));
+  if (reporte.dias.total > 0) contenido.push(...ejercicios(reporte), ...detallePorSesion(reporte));
   return documento(
     contenido,
     `${foto.cierre ? 'Informe de cierre' : 'Informe'} · ${foto.alumno} · ${foto.ciclo} · ${semanasTexto}`,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularReporte, cambioDelEjercicio, mayoresMejoras, textoDeCarga } from './reporte.js';
+import { calcularReporte, cambioDelEjercicio, mayoresMejoras, textoDeCarga, textoDeSeries } from './reporte.js';
 
 const ej = (id, name, sets = '3', extra = {}) => ({ id, name, sets, reps: '8', ...extra });
 const dia = (id, name, ...ejercicios) => ({
@@ -285,6 +285,33 @@ describe('calcularReporte: carga por ejercicio', () => {
     expect(r.ejercicios[0]).toMatchObject({ sesiones: 2, primero: 30, ultimo: 35, cambioKg: 5 });
   });
 
+  it('guarda el detalle de cada sesión: semana, día, fecha y todas sus series hechas', () => {
+    const registro = {
+      p1: { 1: serie('60', '10'), 2: serie('62.5', '8'), 3: omitida },
+      p2: { 1: serie('', '') },
+    };
+    const press = calcularReporte(plan, registro, { d1: hecho('2026-10-19') }).ejercicios.find(
+      (e) => e.nombre === 'Press banca',
+    );
+    expect(press.detalle).toEqual([
+      {
+        semana: 'Semana 1',
+        dia: 'Lunes',
+        fecha: '2026-10-19',
+        series: [
+          { n: 1, kg: 60, reps: '10' },
+          { n: 2, kg: 62.5, reps: '8' },
+        ],
+      },
+      { semana: 'Semana 2', dia: 'Lunes', fecha: null, series: [{ n: 1, kg: 0, reps: '8' }] },
+    ]);
+  });
+
+  it('las sesiones sin series hechas no entran en el detalle', () => {
+    const remo = calcularReporte(plan, { r2: { 1: serie('40') } }, {}).ejercicios.find((e) => e.nombre === 'Remo');
+    expect(remo.detalle.map((d) => d.semana)).toEqual(['Semana 2']);
+  });
+
   it('los ejercicios van en el orden en que aparecen en el plan', () => {
     expect(calcularReporte(plan, {}, {}).ejercicios.map((e) => e.nombre)).toEqual([
       'Press banca',
@@ -341,6 +368,17 @@ describe('textos de la carga', () => {
     expect(textoDeCarga(10, null)).toBe('10 kg');
     expect(textoDeCarga(0, '6/6')).toBe('0 kg × 6/6');
     expect(textoDeCarga(10, '20"')).toBe('10 kg × 20"');
+  });
+
+  it('textoDeSeries: todas las series de una sesión', () => {
+    expect(
+      textoDeSeries([
+        { n: 1, kg: 60, reps: '10' },
+        { n: 2, kg: 62.5, reps: '8' },
+        { n: 3, kg: 0, reps: '6/6' },
+        { n: 4, kg: 20, reps: '' },
+      ]),
+    ).toBe('60×10 · 62,5×8 · 0×6/6 · 20 kg');
   });
 
   it('cambioDelEjercicio: qué cambió y hacia dónde', () => {

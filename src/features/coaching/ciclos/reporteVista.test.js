@@ -189,6 +189,32 @@ describe('reporte del ciclo: carga por ejercicio', () => {
     expect(texto(tarjetaDe('Press banca').querySelector('[data-ej-peso]'))).toBe('5 kg × 4/4 → 0 kg × 6/6');
   });
 
+  it('cada ejercicio despliega sus sesiones con todas las series', async () => {
+    await abrirReporte({
+      registro: { e1: { 1: hecha('60', '10'), 2: hecha('62.5', '8') }, 'e1-s2': { 1: hecha('65', '6') } },
+    });
+    const press = tarjetaDe('Press banca');
+    const sesiones = press.querySelector('[data-ej-sesiones]');
+    expect(sesiones.hidden).toBe(true);
+    const boton = press.querySelector('[data-click="reporteEjercicio"]');
+    expect(boton.getAttribute('aria-expanded')).toBe('false');
+    boton.click();
+    expect(sesiones.hidden).toBe(false);
+    expect(boton.getAttribute('aria-expanded')).toBe('true');
+    const filas = [...sesiones.querySelectorAll('[data-ej-sesion]')].map(texto);
+    expect(filas).toHaveLength(2);
+    expect(filas[0]).toContain('Semana 1');
+    expect(filas[0]).toContain('60×10 · 62,5×8');
+    expect(filas[1]).toContain('65×6');
+    boton.click();
+    expect(sesiones.hidden).toBe(true);
+  });
+
+  it('un ejercicio sin nada hecho no tiene sesiones para desplegar', async () => {
+    await abrirReporte({ registro: { e1: { 1: hecha('60') } } });
+    expect(tarjetaDe('Remo con barra').querySelector('[data-click="reporteEjercicio"]')).toBeNull();
+  });
+
   it('con el mismo peso y más repeticiones es una mejora', async () => {
     await abrirReporte({ registro: { e1: { 1: hecha('60', '8') }, 'e1-s2': { 1: hecha('60', '10') } } });
     const cambio = tarjetaDe('Press banca').querySelector('[data-ej-cambio] span');

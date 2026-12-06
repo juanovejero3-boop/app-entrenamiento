@@ -7,7 +7,7 @@ import { nombreDelAlumno } from '../pdf/alumno.js';
 import { repo } from '../repo/index.js';
 import { rangoDelPlan } from '../entrenamiento/plan.js';
 import { mostrarPdfReporte } from './mostrarPdfReporte.js';
-import { calcularReporte, cambioDelEjercicio, mayoresMejoras, textoDeCarga } from './reporte.js';
+import { calcularReporte, cambioDelEjercicio, mayoresMejoras, textoDeCarga, textoDeSeries } from './reporte.js';
 
 /** Qué hacer al tocar «Volver»; lo define quien abre la pantalla. */
 let alVolverActual = null;
@@ -201,7 +201,37 @@ function dibujarEjercicio(e) {
         <span data-ej-cambio class="font-black">${cambio}</span>
       </div>
       <p data-ej-detalle class="text-[11px] text-gray-400">${e.sesiones} ${e.sesiones === 1 ? 'sesión' : 'sesiones'} · ${e.seriesHechas} ${e.seriesHechas === 1 ? 'serie hecha' : 'series hechas'}${e.mejor !== null ? ` · mejor ${kg(e.mejor)}` : ''}${e.volumen > 0 ? ` · volumen ${Math.round(e.volumen).toLocaleString('es-AR')} kg` : ''}</p>
+      ${dibujarSesionesDelEjercicio(e.detalle ?? [])}
     </div>`;
+}
+
+/** Texto de una sesión: «Semana 1 · Lunes 19/10». */
+const textoDeSesion = (d) => `${d.semana} · ${d.dia}${d.fecha ? ` ${diaYMes(d.fecha)}` : ''}`;
+
+function dibujarSesionesDelEjercicio(detalle) {
+  if (!detalle.length) return '';
+  return `
+      <button type="button" data-click="reporteEjercicio" aria-expanded="false" class="w-full flex items-center justify-between gap-2 min-h-10 text-[11px] font-bold uppercase tracking-wide text-gray-300">
+        <span>Ver series por sesión</span><i data-chevron class="fa-solid fa-chevron-down transition-transform"></i>
+      </button>
+      <div data-ej-sesiones hidden class="space-y-1.5 border-t border-gray-800 pt-2">
+        ${detalle
+          .map(
+            (d) => `
+        <div data-ej-sesion class="text-xs">
+          <p class="text-[11px] text-gray-400">${esc(textoDeSesion(d))}</p>
+          <p class="text-gray-100 break-words">${esc(textoDeSeries(d.series))}</p>
+        </div>`,
+          )
+          .join('')}
+      </div>`;
+}
+
+function alternarSesiones(boton) {
+  const cuerpo = boton.closest('[data-ejercicio-reporte]').querySelector('[data-ej-sesiones]');
+  cuerpo.hidden = !cuerpo.hidden;
+  boton.setAttribute('aria-expanded', String(!cuerpo.hidden));
+  boton.querySelector('[data-chevron]').classList.toggle('rotate-180', !cuerpo.hidden);
 }
 
 function seccion(id, titulo, cuerpo, abierta) {
@@ -228,4 +258,5 @@ registrarAcciones({
   reporteVolver: () => alVolverActual?.(),
   reportePdf: () => pdfActual?.(),
   reporteSeccion: (el) => alternarSeccion(el),
+  reporteEjercicio: (el) => alternarSesiones(el),
 });
