@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../lib/ui.js';
-import { generarEstructura, crearPlan } from '../entrenamiento/plan.js';
+import { crearPlan } from '../entrenamiento/plan.js';
 import { ALUMNO, planCompleto } from '../pdf/test-utils.js';
 import { repo } from '../repo/index.js';
 import { guardarRegistroDe, guardarSesionesDe, sembrarPlan } from '../repo/test-utils.js';
-import { abrirCiclosDelAlumno } from './ciclosDelAlumno.js';
 import { abrirReporteDelCiclo } from './reporteVista.js';
 
 vi.mock('../pdf/generar.js', () => ({ generarPdfBlob: vi.fn() }));
@@ -24,7 +23,6 @@ afterEach(() => {
 const $ = (selector) => content.querySelector(selector);
 const $$ = (selector) => [...content.querySelectorAll(selector)];
 const texto = (el) => el.textContent.replace(/\s+/g, ' ').trim();
-const esperar = () => new Promise((r) => setTimeout(r, 0));
 const hecha = (kg, reps = '8') => ({ kg, reps, done: true, skipped: false });
 const hecho = (fecha) => ({ fecha, terminadaEn: `${fecha}T20:00:00.000Z`, estado: 'hecha' });
 
@@ -237,33 +235,6 @@ describe('reporte del ciclo: secciones plegables y casos raros', () => {
     expect(content.textContent).not.toContain('Calculando');
     falla.mockRestore();
     error.mockRestore();
-  });
-});
-
-describe('reporte del ciclo: desde la lista de ciclos del alumno', () => {
-  const abrirLista = () => abrirCiclosDelAlumno(content, ALUMNO, { alVolver, hoy: '2026-11-05' });
-
-  it('el botón Reporte abre el reporte de ese ciclo y Volver regresa a la lista', async () => {
-    const { id } = await repo.crearCiclo(
-      ALUMNO.id,
-      { ...generarEstructura(crearPlan({ fechaInicio: '2026-10-19' }), 1, 1), macroName: 'Mi ciclo' },
-      'finalizado',
-    );
-    await abrirLista();
-    $(`[data-click="cicloReporte"][data-id="${id}"]`).click();
-    await esperar();
-    await esperar();
-    expect($('[data-reporte-ciclo]').textContent).toBe('Mi ciclo');
-    $('[data-click="reporteVolver"]').click();
-    await esperar();
-    await esperar();
-    expect($(`[data-ciclo="${id}"]`)).not.toBeNull();
-  });
-
-  it('un borrador no tiene reporte', async () => {
-    const { id } = await repo.crearCiclo(ALUMNO.id, crearPlan({ fechaInicio: '2026-10-19' }), 'borrador');
-    await abrirLista();
-    expect($(`[data-click="cicloReporte"][data-id="${id}"]`)).toBeNull();
   });
 });
 

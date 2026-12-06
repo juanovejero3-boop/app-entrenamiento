@@ -78,7 +78,8 @@ function dibujarEncabezado(alumno, ciclo, conPdf = false) {
 const dibujarSinDias = () =>
   '<div class="bg-cyberCard p-5 rounded-xl border border-gray-800 text-center text-sm text-gray-400">Este ciclo todavía no tiene días con ejercicios, así que no hay nada para reportar.</div>';
 
-function dibujarReporte(r) {
+/** El cuerpo del reporte (resumen, mejoras, semanas y carga por ejercicio); lo usa también la pantalla de informes. */
+export function dibujarReporte(r) {
   const sinActividad = r.dias.hechos === 0 && r.dias.omitidos === 0 && r.series.hechas === 0;
   return `
     ${sinActividad ? '<p data-sin-actividad class="bg-cyberCard p-4 rounded-xl border border-gray-800 text-sm text-gray-400">El alumno todavía no registró entrenamientos en este ciclo.</p>' : ''}

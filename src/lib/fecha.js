@@ -14,3 +14,13 @@ export function hoyISO() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+
+/** «dom 6/12/2026 14:30» de un momento ISO, en la hora del dispositivo; vacío si no es una fecha. */
+export function fechaYHora(iso) {
+  const f = new Date(iso);
+  if (!iso || Number.isNaN(f.getTime())) return '';
+  const dosCifras = (n) => String(n).padStart(2, '0');
+  return `${DIAS_CORTOS[f.getDay()]} ${f.getDate()}/${f.getMonth() + 1}/${f.getFullYear()} ${dosCifras(f.getHours())}:${dosCifras(f.getMinutes())}`;
+}

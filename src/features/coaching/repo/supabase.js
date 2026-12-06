@@ -56,6 +56,31 @@ function aNota(fila) {
   };
 }
 
+/**
+ * Informe de seguimiento de un ciclo (semanas contadas desde 1). `foto` es lo que se congeló al generarlo.
+ * @typedef {{
+ *   id: string, desde: number, hasta: number, conclusion: string, estado: 'borrador' | 'generado',
+ *   foto: object | null, creadoEn: string, generadoEn: string | null, autor: string
+ * }} InformeDelCiclo
+ */
+const COLUMNAS_INFORME =
+  'id, semana_desde, semana_hasta, conclusion, estado, snapshot, created_at, generated_at, author_name';
+
+/** @returns {InformeDelCiclo} */
+function aInforme(fila) {
+  return {
+    id: fila.id,
+    desde: fila.semana_desde,
+    hasta: fila.semana_hasta,
+    conclusion: fila.conclusion ?? '',
+    estado: fila.estado === 'generado' ? 'generado' : 'borrador',
+    foto: fila.snapshot ?? null,
+    creadoEn: fila.created_at,
+    generadoEn: fila.generated_at ?? null,
+    autor: fila.author_name || '',
+  };
+}
+
 /** @returns {Ciclo} */
 function aCiclo(fila) {
   return {
@@ -256,6 +281,87 @@ export function crearRepoSupabase(cliente) {
       exigir(id, 'id de la nota');
       const filas = datos(await cliente.from('training_notes').delete().eq('id', id).select('id'));
       if (!filas.length) throw new Error('No se pudo borrar la nota (ya no está o no tenés permiso)');
+    },
+
+    // -----------------------------------------------------------------------
+    // Informes de seguimiento (solo los ven los coaches: lo decide la base)
+    // -----------------------------------------------------------------------
+
+    /** Los informes del ciclo, del más viejo al más nuevo. @returns {Promise<InformeDelCiclo[]>} */
+    async listarInformes(cicloId) {
+      exigir(cicloId, 'cicloId');
+      const filas = datos(
+        await cliente
+          .from('training_reports')
+          .select(COLUMNAS_INFORME)
+          .eq('cycle_id', cicloId)
+          .order('created_at', { ascending: true }),
+      );
+      return filas.map(aInforme);
+    },
+
+    /** Crea un informe en borrador para las semanas `desde`…`hasta` (contadas desde 1). @returns {Promise<InformeDelCiclo>} */
+    async crearInforme(cicloId, { desde, hasta }) {
+      const alumnoId = await alumnoDe(cicloId);
+      const fila = datos(
+        await cliente
+          .from('training_reports')
+          .insert({
+            cycle_id: cicloId,
+            student_id: alumnoId,
+            semana_desde: desde,
+            semana_hasta: hasta,
+            conclusion: '',
+            estado: 'borrador',
+          })
+          .select(COLUMNAS_INFORME)
+          .single(),
+      );
+      return aInforme(fila);
+    },
+
+    /** Guarda las semanas y la conclusión de un borrador. Uno ya generado no se toca. */
+    async guardarBorradorDeInforme(id, { desde, hasta, conclusion }) {
+      exigir(id, 'id del informe');
+      const filas = datos(
+        await cliente
+          .from('training_reports')
+          .update({ semana_desde: desde, semana_hasta: hasta, conclusion: String(conclusion ?? '').trim() })
+          .eq('id', id)
+          .eq('estado', 'borrador')
+          .select('id'),
+      );
+      if (!filas.length)
+        throw new Error('No se pudo guardar el informe (ya está generado, no existe o no tenés permiso)');
+    },
+
+    /** Genera el informe: guarda la conclusión y la foto de los números, y queda congelado. @returns {Promise<InformeDelCiclo>} */
+    async generarInforme(id, { desde, hasta, conclusion, foto }) {
+      exigir(id, 'id del informe');
+      const filas = datos(
+        await cliente
+          .from('training_reports')
+          .update({
+            semana_desde: desde,
+            semana_hasta: hasta,
+            conclusion: String(conclusion ?? '').trim(),
+            estado: 'generado',
+            snapshot: foto,
+          })
+          .eq('id', id)
+          .eq('estado', 'borrador')
+          .select(COLUMNAS_INFORME),
+      );
+      if (!filas.length)
+        throw new Error('No se pudo generar el informe (ya está generado, no existe o no tenés permiso)');
+      return aInforme(filas[0]);
+    },
+
+    /** Borra un informe (borrador o generado). No se puede deshacer. */
+    async borrarInforme(id) {
+      exigir(id, 'id del informe');
+      const filas = datos(await cliente.from('training_reports').delete().eq('id', id).select('id'));
+      if (!filas.length) throw new Error('No se pudo borrar el informe (ya no está o no tenés permiso)');
     },
 
     /** Kg, reps y estado por serie. Vacío si no anotó nada. */

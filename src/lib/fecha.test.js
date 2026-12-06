@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { esFechaValida, hoyISO } from './fecha.js';
+import { esFechaValida, hoyISO, fechaYHora } from './fecha.js';
 
 afterEach(() => vi.useRealTimers());
 
@@ -29,5 +29,15 @@ describe('hoyISO', () => {
     expect(hoyISO()).toBe('2026-12-31');
     vi.setSystemTime(new Date(2027, 0, 1, 0, 1));
     expect(hoyISO()).toBe('2027-01-01');
+  });
+});
+
+describe('fechaYHora', () => {
+  it('día de la semana, fecha y hora local', () => {
+    expect(fechaYHora(new Date(2026, 11, 6, 14, 5).toISOString())).toBe('dom 6/12/2026 14:05');
+  });
+  it('vacío si no es una fecha', () => {
+    expect(fechaYHora('')).toBe('');
+    expect(fechaYHora('no')).toBe('');
   });
 });

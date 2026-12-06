@@ -85,12 +85,12 @@ describe('ciclos del alumno: lista', () => {
     expect(acciones(a.id)).toEqual([
       'cicloEditar',
       'cicloVer',
-      'cicloReporte',
+      'cicloInformes',
       'cicloOcultar',
       'cicloFinalizar',
       'cicloEliminar',
     ]);
-    expect(acciones(f.id)).toEqual(['cicloEditar', 'cicloVer', 'cicloReporte', 'cicloEliminar']);
+    expect(acciones(f.id)).toEqual(['cicloEditar', 'cicloVer', 'cicloInformes', 'cicloEliminar']);
   });
 
   it('el nombre del ciclo se muestra como texto, sin interpretar HTML', async () => {

@@ -1,8 +1,10 @@
 // PDF del reporte de un ciclo: el resumen (adherencia y series), lo que más subió, cómo fue cada semana y cómo
 // cambió el peso de cada ejercicio. Mismo estilo que los otros PDF de Prime Physique.
 import { nombreDelAlumno } from '../pdf/alumno.js';
+import { fechaYHora } from '../../../lib/fecha.js';
 import {
   COLOR,
+  cajaTexto,
   celdaNombre,
   documento,
   encabezado,
@@ -12,6 +14,7 @@ import {
   tituloSeccion,
 } from '../pdf/documento.js';
 import { rangoDelPlan } from '../entrenamiento/plan.js';
+import { textoDeSemanas } from './informes.js';
 import { mayoresMejoras } from './reporte.js';
 
 const ESTADOS = { activo: 'En curso', finalizado: 'Finalizado', borrador: 'Borrador' };
@@ -163,4 +166,65 @@ export function docReporte(plan, alumno, reporte, { fecha, estado }) {
     contenido.push(resumen(reporte), ...mejoras(reporte.ejercicios), ...semanas(reporte), ...ejercicios(reporte));
   }
   return documento(contenido, `Reporte · ${nombreDelAlumno(alumno)} · ${plan.macroName}`);
+}
+
+/** Las notas internas del coach, por semana y día, con su fecha y autor. */
+function notasDelCoach(grupos) {
+  if (!grupos.length) return [];
+  return [
+    tituloSeccion('Notas del coach'),
+    ...grupos.map((g) => ({
+      stack: [
+        { text: g.semana, bold: true, fontSize: 10, margin: [0, 4, 0, 2] },
+        ...g.dias.flatMap((d) =>
+          d.notas.map((n) => ({
+            stack: [
+              {
+                text: [{ text: d.dia, bold: true }, ` · ${fechaYHora(n.creadaEn)}${n.autor ? ` · ${n.autor}` : ''}`],
+                fontSize: 8,
+                color: COLOR.gris,
+              },
+              { text: n.nota, fontSize: 9, margin: [0, 1, 0, 0] },
+            ],
+            margin: [8, 2, 0, 4],
+          })),
+        ),
+      ],
+      unbreakable: true,
+    })),
+  ];
+}
+
+/**
+ * PDF de un informe de seguimiento (o de cierre, si abarca todo el ciclo). Sale de la foto que se guardó al
+ * generarlo: los números no se recalculan.
+ * @param {ReturnType<typeof import('./informes.js').armarFoto>} foto
+ * @param {string} conclusion
+ */
+export function docInforme(foto, conclusion) {
+  const { reporte } = foto;
+  const semanasTexto = textoDeSemanas(foto.desde, foto.hasta);
+  const contenido = [
+    ...encabezado(foto.fecha),
+    tarjeta([
+      ['Alumno', foto.alumno],
+      ['Ciclo', foto.ciclo],
+      ['Semanas', foto.rango ? `${semanasTexto} · ${foto.rango.inicio} – ${foto.rango.fin}` : semanasTexto],
+    ]),
+    tituloSeccion(foto.cierre ? 'Informe de cierre del ciclo' : 'Informe de seguimiento'),
+  ];
+  const texto = String(conclusion ?? '').trim();
+  if (texto) contenido.push(cajaTexto('Conclusión del coach', texto));
+
+  if (reporte.dias.total === 0) {
+    contenido.push(textoVacio('Estas semanas no tienen días con ejercicios: no hay números para mostrar.'));
+  } else {
+    contenido.push(resumen(reporte), ...mejoras(reporte.ejercicios), ...semanas(reporte));
+  }
+  if (foto.notasEnPdf) contenido.push(...notasDelCoach(foto.notas));
+  if (reporte.dias.total > 0) contenido.push(...ejercicios(reporte));
+  return documento(
+    contenido,
+    `${foto.cierre ? 'Informe de cierre' : 'Informe'} · ${foto.alumno} · ${foto.ciclo} · ${semanasTexto}`,
+  );
 }

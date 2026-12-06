@@ -1,5 +1,5 @@
 // Notas internas del coach debajo de cada día del entrenamiento del alumno: solo en la vista del coach.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../lib/ui.js'; // modales propios (confirm)
 import { ALUMNO, planCompleto } from '../pdf/test-utils.js';
 import { clienteDePrueba, repo } from '../repo/index.js';
@@ -129,7 +129,6 @@ describe('notas del coach: en vivo', () => {
   it('la nota que escribe otro coach aparece sola', async () => {
     await abrirCoach({ enVivo: true, esperaEnVivoMs: 0, resaltadoMs: 10 });
     await repo.agregarNota(cicloId, 'd1', 'De otro coach');
-    await new Promise((r) => setTimeout(r, 30));
-    expect(notas()).toEqual(['De otro coach']);
+    await vi.waitFor(() => expect(notas()).toEqual(['De otro coach'])); // con la máquina cargada puede tardar
   });
 });

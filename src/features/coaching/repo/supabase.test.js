@@ -431,3 +431,66 @@ describe('repo de Supabase: notas internas del coach', () => {
     expect(filasDe('training_notes')).toEqual([]);
   });
 });
+
+describe('repo de Supabase: informes del ciclo', () => {
+  let ciclo;
+  beforeEach(async () => {
+    ciclo = await repo.crearCiclo(ANA, planDe('Fuerza'), 'activo');
+  });
+
+  it('un ciclo sin informes devuelve una lista vacía', async () => {
+    expect(await repo.listarInformes(ciclo.id)).toEqual([]);
+  });
+
+  it('crea un borrador con las semanas elegidas', async () => {
+    const informe = await repo.crearInforme(ciclo.id, { desde: 1, hasta: 2 });
+    expect(informe).toMatchObject({ desde: 1, hasta: 2, estado: 'borrador', conclusion: '', foto: null });
+    expect(informe.id).toBeTruthy();
+    expect(filasDe('training_reports')).toMatchObject([
+      { cycle_id: ciclo.id, student_id: ANA, semana_desde: 1, semana_hasta: 2 },
+    ]);
+    expect(filasDe('training_reports')[0]).not.toHaveProperty('author_id'); // lo pone la base
+  });
+
+  it('guarda el borrador (semanas y conclusión) y los lista del más viejo al más nuevo', async () => {
+    const a = await repo.crearInforme(ciclo.id, { desde: 1, hasta: 2 });
+    const otro = await repo.crearCiclo(LUIS, planDe('De Luis'), 'activo');
+    await repo.crearInforme(otro.id, { desde: 1, hasta: 1 });
+    await repo.crearInforme(ciclo.id, { desde: 3, hasta: 4 });
+    await repo.guardarBorradorDeInforme(a.id, { desde: 1, hasta: 3, conclusion: '  Viene bien  ' });
+
+    const lista = await repo.listarInformes(ciclo.id);
+    expect(lista.map((i) => [i.desde, i.hasta, i.conclusion])).toEqual([
+      [1, 3, 'Viene bien'],
+      [3, 4, ''],
+    ]);
+  });
+
+  it('genera el informe con su foto; uno ya generado no se puede volver a guardar', async () => {
+    const { id } = await repo.crearInforme(ciclo.id, { desde: 1, hasta: 2 });
+    const foto = { version: 1, reporte: { dias: { total: 1 } } };
+    const generado = await repo.generarInforme(id, { desde: 1, hasta: 2, conclusion: 'Listo', foto });
+    expect(generado).toMatchObject({ estado: 'generado', conclusion: 'Listo', foto });
+    expect(filasDe('training_reports')[0]).toMatchObject({ estado: 'generado', snapshot: foto });
+
+    await expect(repo.guardarBorradorDeInforme(id, { desde: 1, hasta: 2, conclusion: 'x' })).rejects.toThrow(
+      /no se pudo guardar/i,
+    );
+    await expect(repo.generarInforme(id, { desde: 1, hasta: 2, conclusion: 'x', foto })).rejects.toThrow(
+      /no se pudo generar/i,
+    );
+  });
+
+  it('borra un informe; si ya no está, lo avisa', async () => {
+    const { id } = await repo.crearInforme(ciclo.id, { desde: 1, hasta: 2 });
+    await repo.borrarInforme(id);
+    expect(filasDe('training_reports')).toEqual([]);
+    await expect(repo.borrarInforme(id)).rejects.toThrow(/no se pudo borrar/i);
+  });
+
+  it('al borrar el ciclo se van sus informes', async () => {
+    await repo.crearInforme(ciclo.id, { desde: 1, hasta: 2 });
+    await repo.eliminarCiclo(ciclo.id);
+    expect(filasDe('training_reports')).toEqual([]);
+  });
+});

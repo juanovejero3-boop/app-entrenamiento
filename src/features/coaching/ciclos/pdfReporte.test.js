@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALUMNO, textoDe } from '../pdf/test-utils.js';
-import { docReporte } from './pdfReporte.js';
+import { armarFoto, notasDeSemanas, planDeSemanas } from './informes.js';
+import { docInforme, docReporte } from './pdfReporte.js';
 import { calcularReporte } from './reporte.js';
 
 const ej = (id, name) => ({ id, name, sets: '3', reps: '8' });
@@ -121,5 +122,52 @@ describe('PDF del reporte del ciclo', () => {
 
   it('lleva título y autor en los metadatos', () => {
     expect(generar().info).toEqual({ title: 'Reporte · Franco Soria · Hipertrofia base', author: 'Prime Physique' });
+  });
+});
+
+describe('PDF del informe de seguimiento (sale de la foto guardada)', () => {
+  const notas = [
+    { id: 'n1', diaId: 'd1', nota: 'Llegó con dolor de hombro', creadaEn: '2026-10-19T14:30:00Z', autor: 'Juan Coach' },
+    { id: 'n2', diaId: 'd3', nota: 'Fuera del rango', creadaEn: '2026-10-26T14:30:00Z', autor: 'Juan Coach' },
+  ];
+  const foto = (desde, hasta, extra = {}) =>
+    armarFoto({
+      plan,
+      alumno: ALUMNO,
+      desde,
+      hasta,
+      reporte: calcularReporte(planDeSemanas(plan, desde, hasta), registro, sesiones),
+      notas: notasDeSemanas(plan, notas, desde, hasta),
+      fecha: '2026-11-06',
+      ...extra,
+    });
+
+  it('tiene el alumno, el ciclo, las semanas con sus fechas y la conclusión', () => {
+    const t = textoDe(docInforme(foto(1, 1), 'Buena semana, subimos cargas'));
+    for (const esperado of ['2026-11-06', 'Franco Soria', 'Hipertrofia base', 'Semana 1', '19/10/2026', '25/10/2026']) {
+      expect(t).toContain(esperado);
+    }
+    expect(t).toMatch(/informe de seguimiento/i);
+    expect(t).toMatch(/conclusión/i);
+    expect(t).toContain('Buena semana, subimos cargas');
+    expect(t).toMatch(/adherencia/i);
+  });
+
+  it('el que abarca todo el ciclo es el informe de cierre', () => {
+    expect(textoDe(docInforme(foto(1, 2), ''))).toMatch(/informe de cierre del ciclo/i);
+  });
+
+  it('sin conclusión no hay sección de conclusión', () => {
+    expect(textoDe(docInforme(foto(1, 1), '   '))).not.toMatch(/conclusión/i);
+  });
+
+  it('las notas internas solo van si se pidió, con su día, fecha y autor', () => {
+    expect(textoDe(docInforme(foto(1, 1), 'x'))).not.toContain('Llegó con dolor de hombro');
+    const t = textoDe(docInforme(foto(1, 1, { notasEnPdf: true }), 'x'));
+    expect(t).toMatch(/notas del coach/i);
+    expect(t).toContain('Llegó con dolor de hombro');
+    expect(t).toContain('Lunes');
+    expect(t).toContain('Juan Coach');
+    expect(t).not.toContain('Fuera del rango');
   });
 });

@@ -1,5 +1,5 @@
 // Ciclos de entrenamiento de un alumno (vista del coach): la lista con su estado y las acciones
-// para armar uno nuevo, mostrarlo al alumno, ocultarlo, finalizarlo, editarlo o verlo como el alumno.
+// para armar uno nuevo, mostrarlo al alumno, ocultarlo, finalizarlo, editarlo, verlo como el alumno o ver sus informes.
 //   borrador   -> el alumno no lo ve; el coach lo arma con calma
 //   activo     -> el alumno lo ve y anota en él (solo hay uno por alumno)
 //   finalizado -> queda en el historial del alumno, en solo lectura
@@ -13,7 +13,7 @@ import { crearPlan, rangoDelPlan } from '../entrenamiento/plan.js';
 import { nombreDelAlumno } from '../pdf/alumno.js';
 import { repo } from '../repo/index.js';
 import { cicloActivo, fechaInicioSugerida, planCopiado } from './ciclos.js';
-import { abrirReporteDelCiclo } from './reporteVista.js';
+import { abrirInformesDelCiclo } from './informesVista.js';
 
 /**
  * @type {{
@@ -141,7 +141,7 @@ function dibujarCiclo(ciclo) {
   const acciones = [
     boton('cicloEditar', claseNeutro, '<i class="fa-solid fa-pen mr-1"></i>Editar'),
     boton('cicloVer', claseNeutro, '<i class="fa-solid fa-eye mr-1"></i>Ver'),
-    estado !== 'borrador' && boton('cicloReporte', claseNeutro, '<i class="fa-solid fa-chart-line mr-1"></i>Reporte'),
+    estado !== 'borrador' && boton('cicloInformes', claseNeutro, '<i class="fa-solid fa-file-lines mr-1"></i>Informes'),
     estado === 'borrador' && boton('cicloMostrar', claseVerde, '<i class="fa-solid fa-eye mr-1"></i>Mostrar al alumno'),
     estado === 'activo' && boton('cicloOcultar', claseNeutro, '<i class="fa-solid fa-eye-slash mr-1"></i>Ocultar'),
     estado === 'activo' &&
@@ -187,10 +187,10 @@ function editar(id) {
   return abrirConstructorDePlanes(content, alumno, { cicloId: id, alVolver: reabrirLista });
 }
 
-/** El reporte del ciclo (adherencia, series y carga por ejercicio); «Volver» regresa a la lista. */
-function reporte(id) {
-  const { content, alumno } = actual;
-  return abrirReporteDelCiclo(content, alumno, cicloDe(id), { alVolver: reabrirLista });
+/** Los informes del ciclo (de seguimiento y de cierre); «Volver» regresa a la lista. */
+function informes(id) {
+  const { content, alumno, hoy } = actual;
+  return abrirInformesDelCiclo(content, alumno, cicloDe(id), { alVolver: reabrirLista, hoy });
 }
 
 function ver(id) {
@@ -277,7 +277,7 @@ registrarAcciones({
   cicloCrear: () => crear(),
   cicloEditar: (el) => editar(el.dataset.id),
   cicloVer: (el) => ver(el.dataset.id),
-  cicloReporte: (el) => reporte(el.dataset.id),
+  cicloInformes: (el) => informes(el.dataset.id),
   cicloMostrar: (el) => mostrar(el.dataset.id),
   cicloOcultar: (el) => ocultar(el.dataset.id),
   cicloFinalizar: (el) => finalizar(el.dataset.id),

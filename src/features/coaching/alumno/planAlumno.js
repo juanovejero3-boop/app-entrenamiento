@@ -6,7 +6,7 @@
 import { registrarAcciones } from '../../../lib/acciones.js';
 import { escapeAttr as esc } from '../../../lib/dom.js';
 import { modalBase } from '../../../lib/ui.js';
-import { hoyISO } from '../../../lib/fecha.js';
+import { fechaYHora, hoyISO } from '../../../lib/fecha.js';
 import { toast } from '../../../lib/ui.js';
 import { cicloActivo } from '../ciclos/ciclos.js';
 import { GRUPOS_SUPERSERIE, TIPOS_BLOQUE } from '../entrenamiento/catalogos.js';
@@ -476,7 +476,7 @@ function crearVista(vista) {
             (n) => `
         <article data-nota="${esc(n.id)}" class="bg-black/40 border border-gray-800 rounded-lg p-3 space-y-1">
           <div class="flex items-start justify-between gap-2">
-            <p class="text-[11px] text-gray-400"><span data-nota-fecha>${esc(fechaDeNota(n.creadaEn))}</span>${n.autor ? ` · ${esc(n.autor)}` : ''}</p>
+            <p class="text-[11px] text-gray-400"><span data-nota-fecha>${esc(fechaYHora(n.creadaEn))}</span>${n.autor ? ` · ${esc(n.autor)}` : ''}</p>
             <button type="button" data-click="alumnoNotaBorrar" data-id="${esc(n.id)}" title="Borrar nota" aria-label="Borrar nota" class="shrink-0 w-8 h-8 -mt-1 -mr-1 rounded-lg text-gray-500 hover:text-neonRed"><i class="fa-solid fa-trash-can"></i></button>
           </div>
           <p data-nota-texto class="text-sm text-gray-100 whitespace-pre-line break-words">${esc(n.nota)}</p>
@@ -1171,15 +1171,6 @@ let vistaDeObservacion = null;
 
 /** La vista y el día del cuadro de nota del coach abierto. */
 let vistaDeNota = null;
-
-const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-/** «sáb 6/12/2026 14:30», en la hora del dispositivo. */
-function fechaDeNota(iso) {
-  const f = new Date(iso);
-  if (Number.isNaN(f.getTime())) return '';
-  const dosCifras = (n) => String(n).padStart(2, '0');
-  return `${DIAS_CORTOS[f.getDay()]} ${f.getDate()}/${f.getMonth() + 1}/${f.getFullYear()} ${dosCifras(f.getHours())}:${dosCifras(f.getMinutes())}`;
-}
 
 /** La instancia a la que pertenece el elemento tocado. */
 const instanciaDe = (el) => instancias.get(el.closest('[data-plan-alumno]'));
