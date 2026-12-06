@@ -195,6 +195,29 @@ function notasDelCoach(grupos) {
   ];
 }
 
+/** Lo que dejó escrito el alumno, por semana, día y ejercicio. */
+function observacionesDelAlumno(grupos = []) {
+  if (!grupos.length) return [];
+  return [
+    tituloSeccion('Observaciones del alumno'),
+    ...grupos.map((g) => ({
+      stack: [
+        { text: g.semana, bold: true, fontSize: 10, margin: [0, 4, 0, 2] },
+        ...g.dias.flatMap((d) =>
+          d.items.map((i) => ({
+            stack: [
+              { text: [{ text: d.dia, bold: true }, ` · ${i.titulo}`], fontSize: 8, color: COLOR.gris },
+              { text: i.nota, fontSize: 9, margin: [0, 1, 0, 0] },
+            ],
+            margin: [8, 2, 0, 4],
+          })),
+        ),
+      ],
+      unbreakable: true,
+    })),
+  ];
+}
+
 /**
  * PDF de un informe de seguimiento (o de cierre, si abarca todo el ciclo). Sale de la foto que se guardó al
  * generarlo: los números no se recalculan.
@@ -221,6 +244,7 @@ export function docInforme(foto, conclusion) {
   } else {
     contenido.push(resumen(reporte), ...mejoras(reporte.ejercicios), ...semanas(reporte));
   }
+  contenido.push(...observacionesDelAlumno(foto.observaciones));
   if (foto.notasEnPdf) contenido.push(...notasDelCoach(foto.notas));
   if (reporte.dias.total > 0) contenido.push(...ejercicios(reporte));
   return documento(

@@ -166,6 +166,24 @@ describe('informes: el borrador', () => {
     expect($('[data-informe-notas]').textContent).toMatch(/no hay notas/i);
   });
 
+  it('trae las observaciones del alumno de esas semanas, por semana, día y ejercicio', async () => {
+    await abrir();
+    await repo.guardarObservacion(cicloId, 'e1', 'Me molestó el codo');
+    await repo.guardarObservacion(cicloId, 'e1-s3', 'De la semana 3');
+    await repo.guardarObservacion(cicloId, 'e1-s2', '<img src=x onerror=alert(1)>');
+    await reabrir();
+    await tocar('[data-click="informeNuevo"]');
+    const obs = $('[data-informe-observaciones]');
+    expect(obs.textContent).toContain('Me molestó el codo');
+    expect(obs.textContent).toContain('Press banca');
+    expect(obs.textContent).toContain('<img src=x onerror=alert(1)>');
+    expect(obs.querySelector('img')).toBeNull();
+    expect(obs.textContent).not.toContain('De la semana 3');
+
+    await elegirSemanas(4, 4);
+    expect($('[data-informe-observaciones]').textContent).toMatch(/no dejó observaciones/i);
+  });
+
   it('cambiar las semanas no borra la conclusión que se está escribiendo; «Todo el ciclo» elige todas', async () => {
     await abrir();
     await tocar('[data-click="informeNuevo"]');
@@ -232,6 +250,7 @@ describe('informes: generar', () => {
   it('marca lo pendiente de esas semanas, congela los números y abre el PDF', async () => {
     await abrir({ registro: { e1: { 1: hecha('60') } }, sesiones: { d1: hecho('2026-10-19') } });
     await repo.agregarNota(cicloId, 'd1-s2', 'No vino, viaje');
+    await repo.guardarObservacion(cicloId, 'e1', 'Pesado el press');
     await reabrir();
     await tocar('[data-click="informeNuevo"]');
     $('[data-informe-conclusion]').value = 'Hay que sostener la frecuencia';
@@ -252,6 +271,7 @@ describe('informes: generar', () => {
     expect(fila.snapshot).toMatchObject({ desde: 1, hasta: 2, alumno: 'Franco Soria', notasEnPdf: true });
     expect(fila.snapshot.reporte.dias).toMatchObject({ total: 2, hechos: 1, omitidos: 1, pendientes: 0 });
     expect(fila.snapshot.notas[0].dias[0].notas[0].nota).toBe('No vino, viaje');
+    expect(fila.snapshot.observaciones[0].dias[0].items[0]).toEqual({ titulo: 'Press banca', nota: 'Pesado el press' });
 
     expect(pdf).toHaveBeenCalledTimes(1);
     expect(pdf.mock.calls[0]).toEqual([fila.snapshot, 'Hay que sostener la frecuencia']);

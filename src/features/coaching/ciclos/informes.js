@@ -70,6 +70,40 @@ export function notasDeSemanas(plan, notas, desde, hasta) {
   return grupos;
 }
 
+/**
+ * Las observaciones que dejó el alumno en esas semanas, por semana y día (en el orden del plan); solo los días con
+ * alguna. La de una superserie (clave ss:id1|id2…) va en el día y lugar de su primer ejercicio.
+ * @param {Record<string, string>} [observaciones]  clave del ejercicio o de la superserie → texto
+ * @returns {{ semana: string, dias: { dia: string, items: { titulo: string, nota: string }[] }[] }[]}
+ */
+export function observacionesDeSemanas(plan, observaciones = {}, desde, hasta) {
+  const nombres = new Map(plan.weeks.flatMap((s) => s.days.flatMap((d) => ejerciciosDe(d).map((e) => [e.id, e.name]))));
+  const nombre = (id) => nombres.get(id) || 'Ejercicio';
+  const superseries = Object.entries(observaciones)
+    .filter(([clave]) => clave.startsWith('ss:'))
+    .map(([clave, nota]) => ({ ids: clave.slice(3).split('|'), nota }));
+  const grupos = [];
+  for (const semana of plan.weeks.slice(desde - 1, hasta)) {
+    const dias = semana.days
+      .map((dia) => ({
+        dia: dia.name,
+        items: ejerciciosDe(dia).flatMap((ej) => [
+          ...superseries
+            .filter((ss) => ss.ids[0] === ej.id)
+            .map((ss) => ({ titulo: `Superserie: ${ss.ids.map(nombre).join(' + ')}`, nota: ss.nota })),
+          { titulo: ej.name || 'Ejercicio', nota: observaciones[ej.id] },
+        ]),
+      }))
+      .map((d) => ({
+        ...d,
+        items: d.items.filter((i) => String(i.nota ?? '').trim()).map((i) => ({ ...i, nota: i.nota.trim() })),
+      }))
+      .filter((d) => d.items.length);
+    if (dias.length) grupos.push({ semana: semana.name, dias });
+  }
+  return grupos;
+}
+
 const sinMarcar = (serie) => !serie.done && !serie.skipped;
 
 /** Cuántos días (con ejercicios) y series quedan sin marcar en esas semanas. */
@@ -117,7 +151,17 @@ export function cerrarPendientes(plan, registro, sesiones, desde, hasta, { hoy, 
  * La foto del informe que se guarda al generarlo: alcanza para rehacer el PDF sin volver a calcular nada, aunque
  * después cambien el plan o lo anotado.
  */
-export function armarFoto({ plan, alumno, desde, hasta, reporte, notas, fecha, notasEnPdf = false }) {
+export function armarFoto({
+  plan,
+  alumno,
+  desde,
+  hasta,
+  reporte,
+  notas,
+  observaciones = [],
+  fecha,
+  notasEnPdf = false,
+}) {
   return {
     version: 1,
     fecha,
@@ -129,6 +173,7 @@ export function armarFoto({ plan, alumno, desde, hasta, reporte, notas, fecha, n
     rango: rangoDeSemanas(plan, desde, hasta),
     reporte,
     notas,
+    observaciones,
     notasEnPdf: Boolean(notasEnPdf),
   };
 }

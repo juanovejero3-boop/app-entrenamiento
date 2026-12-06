@@ -138,6 +138,12 @@ describe('PDF del informe de seguimiento (sale de la foto guardada)', () => {
       hasta,
       reporte: calcularReporte(planDeSemanas(plan, desde, hasta), registro, sesiones),
       notas: notasDeSemanas(plan, notas, desde, hasta),
+      observaciones: [
+        {
+          semana: 'Semana 1',
+          dias: [{ dia: 'Lunes', items: [{ titulo: 'Press banca', nota: 'Me molestó el codo' }] }],
+        },
+      ],
       fecha: '2026-11-06',
       ...extra,
     });
@@ -169,5 +175,19 @@ describe('PDF del informe de seguimiento (sale de la foto guardada)', () => {
     expect(t).toContain('Lunes');
     expect(t).toContain('Juan Coach');
     expect(t).not.toContain('Fuera del rango');
+  });
+
+  it('las observaciones del alumno van siempre, con su día y ejercicio', () => {
+    const t = textoDe(docInforme(foto(1, 1), 'x'));
+    expect(t).toMatch(/observaciones del alumno/i);
+    expect(t).toContain('Press banca');
+    expect(t).toContain('Me molestó el codo');
+    expect(textoDe(docInforme(foto(1, 1, { observaciones: [] }), 'x'))).not.toMatch(/observaciones del alumno/i);
+  });
+
+  it('un informe generado antes de las observaciones (sin ese dato) sale igual', () => {
+    const vieja = foto(1, 1);
+    delete vieja.observaciones;
+    expect(textoDe(docInforme(vieja, 'x'))).not.toMatch(/observaciones del alumno/i);
   });
 });

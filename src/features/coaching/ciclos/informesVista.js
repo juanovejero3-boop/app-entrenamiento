@@ -1,7 +1,7 @@
 // Pantalla «Informes» de un ciclo (la ve el coach desde la lista de ciclos del alumno).
 //   - Lista: los informes del ciclo (borradores y generados) y «Nuevo informe», que propone las 2 semanas que
 //     siguen al último generado (o todas, para el de cierre, si ya se informó todo).
-//   - Borrador: elegir las semanas, ver sus números y las notas del coach de esas semanas, y escribir la conclusión.
+//   - Borrador: elegir las semanas, ver sus números, las observaciones del alumno y las notas del coach de esas semanas, y escribir la conclusión.
 //   - Generar: con confirmación, lo que quedó sin marcar en esas semanas pasa a no entrenado / no hecho, se congela
 //     la foto de los números y se abre el PDF. Un informe generado ya no se edita: se mira su PDF o se borra.
 // Pensada para el celular: tarjetas y secciones plegables.
@@ -16,6 +16,7 @@ import {
   armarFoto,
   cerrarPendientes,
   notasDeSemanas,
+  observacionesDeSemanas,
   pendientesDeSemanas,
   planDeSemanas,
   rangoDeSemanas,
@@ -68,17 +69,19 @@ export async function abrirInformesDelCiclo(
     registro: {},
     sesiones: {},
     notas: [],
+    observaciones: {},
     editando: null,
   };
   content.innerHTML = '<p class="text-sm text-gray-400 text-center py-10">Cargando los informes…</p>';
   try {
-    const [informes, registro, sesiones, notas] = await Promise.all([
+    const [informes, registro, sesiones, notas, observaciones] = await Promise.all([
       repo.listarInformes(ciclo.id),
       repo.cargarRegistroDelCiclo(ciclo.id),
       repo.cargarSesionesDelCiclo(ciclo.id),
       repo.cargarNotas(ciclo.id),
+      repo.cargarObservaciones(ciclo.id),
     ]);
-    Object.assign(actual, { informes, registro, sesiones, notas });
+    Object.assign(actual, { informes, registro, sesiones, notas, observaciones });
   } catch (error) {
     console.error('No se pudieron cargar los informes', error);
     content.innerHTML = `<div class="space-y-4 pb-24">${dibujarEncabezado('informesVolver')}<p class="text-sm text-red-300">No se pudieron cargar los informes: ${esc(error.message)}</p></div>`;
@@ -181,7 +184,7 @@ function opcionesDeSemana(elegida) {
 }
 
 function dibujarEditor() {
-  const { ciclo, registro, sesiones, notas, editando } = actual;
+  const { ciclo, registro, sesiones, notas, observaciones, editando } = actual;
   const { desde, hasta } = editando;
   const plan = ciclo.plan;
   const rango = rangoDeSemanas(plan, desde, hasta);
@@ -211,6 +214,7 @@ function dibujarEditor() {
       ${dibujarPendientes(pendientes)}
     </div>
     <div data-informe-numeros class="space-y-4">${cuerpo}</div>
+    ${dibujarObservaciones(observacionesDeSemanas(plan, observaciones, desde, hasta))}
     ${dibujarNotas(notasDeSemanas(plan, notas, desde, hasta))}
     <div class="bg-cyberCard p-4 rounded-xl border border-gray-800 space-y-3">
       <label class="block space-y-1">
@@ -237,6 +241,35 @@ function dibujarPendientes({ dias, series }) {
   return `<p data-informe-pendientes class="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-900 rounded-lg p-2">
       <i class="fa-solid fa-triangle-exclamation mr-1"></i>Sin marcar en estas semanas: ${partes.join(' y ')}. Al generar el informe pasan a no entrenados / no hechos.
     </p>`;
+}
+
+function dibujarObservaciones(grupos) {
+  const cuerpo = grupos.length
+    ? grupos
+        .map(
+          (g) => `
+      <div data-observaciones-semana="${esc(g.semana)}" class="space-y-2">
+        <p class="text-sm font-bold text-white">${esc(g.semana)}</p>
+        ${g.dias
+          .flatMap((d) =>
+            d.items.map(
+              (i) => `
+          <article class="bg-black/40 rounded-lg border border-gray-800 p-3 space-y-1">
+            <p class="text-[11px] text-gray-400"><span class="font-bold text-gray-200">${esc(d.dia)}</span> · ${esc(i.titulo)}</p>
+            <p class="text-sm text-gray-100 whitespace-pre-line break-words">${esc(i.nota)}</p>
+          </article>`,
+            ),
+          )
+          .join('')}
+      </div>`,
+        )
+        .join('')
+    : '<p class="text-xs text-gray-500 italic">El alumno no dejó observaciones en estas semanas.</p>';
+  return `
+    <section data-informe-observaciones class="bg-cyberCard rounded-xl border border-gray-800 p-4 space-y-3">
+      <h3 class="font-bold text-neonRed uppercase tracking-wide text-sm">Observaciones del alumno</h3>
+      ${cuerpo}
+    </section>`;
 }
 
 function dibujarNotas(grupos) {
@@ -366,15 +399,16 @@ async function generar() {
   let informe;
   try {
     // Se vuelve a leer lo anotado justo antes, por si el alumno marcó algo mientras tanto
-    const [registro, sesiones, notas] = await Promise.all([
+    const [registro, sesiones, notas, observaciones] = await Promise.all([
       repo.cargarRegistroDelCiclo(ciclo.id),
       repo.cargarSesionesDelCiclo(ciclo.id),
       repo.cargarNotas(ciclo.id),
+      repo.cargarObservaciones(ciclo.id),
     ]);
     const cerrado = cerrarPendientes(plan, registro, sesiones, desde, hasta, { hoy, ahora: new Date().toISOString() });
     await repo.guardarRegistroDelCiclo(ciclo.id, cerrado.registro);
     await repo.guardarSesionesDelCiclo(ciclo.id, cerrado.sesiones);
-    Object.assign(actual, { registro: cerrado.registro, sesiones: cerrado.sesiones, notas });
+    Object.assign(actual, { registro: cerrado.registro, sesiones: cerrado.sesiones, notas, observaciones });
     const foto = armarFoto({
       plan,
       alumno,
@@ -382,6 +416,7 @@ async function generar() {
       hasta,
       reporte: calcularReporte(planDeSemanas(plan, desde, hasta), cerrado.registro, cerrado.sesiones),
       notas: notasDeSemanas(plan, notas, desde, hasta),
+      observaciones: observacionesDeSemanas(plan, observaciones, desde, hasta),
       fecha: hoy,
       notasEnPdf,
     });
