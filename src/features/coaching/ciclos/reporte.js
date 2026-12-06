@@ -19,6 +19,27 @@ function numero(texto) {
   return NUMERO.test(limpio) ? Number(limpio.replace(',', '.')) : null;
 }
 
+const POR_LADO = /^(\d+)\s*(?:c\/l|x\s*lado|por\s+lado|p\/l)$/i;
+const DOS_LADOS = /^(\d+)\s*\/\s*(\d+)$/;
+
+/**
+ * Las repeticiones que anotó el alumno: para comparar (por lado si es a un lado: «6/6», «6 c/l», «6 por lado»;
+ * si un lado hizo menos, ese) y en total (para el volumen). null si no es un número (vacío, segundos, rangos).
+ * @returns {{ comparar: number, total: number } | null}
+ */
+function repeticiones(texto) {
+  const limpio = String(texto ?? '').trim();
+  const lados = limpio.match(DOS_LADOS);
+  if (lados) {
+    const [a, b] = [Number(lados[1]), Number(lados[2])];
+    return { comparar: Math.min(a, b), total: a + b };
+  }
+  const porLado = limpio.match(POR_LADO);
+  if (porLado) return { comparar: Number(porLado[1]), total: Number(porLado[1]) * 2 };
+  const n = numero(limpio);
+  return n === null ? null : { comparar: n, total: n };
+}
+
 /** Los días del plan que tienen ejercicios, en orden, con su semana. */
 function diasConEjercicios(plan) {
   return plan.weeks.flatMap((semana, indiceDeSemana) =>
@@ -33,7 +54,10 @@ function sesionDeEjercicio(ejercicio, registro) {
   const hechas = [];
   for (let n = 1; n <= cantidadDeSeries(ejercicio); n++) {
     const serie = registro[ejercicio.id]?.[n];
-    if (serie?.done === true) hechas.push({ kg: numero(serie.kg), reps: numero(serie.reps) });
+    if (serie?.done === true) {
+      const reps = repeticiones(serie.reps);
+      hechas.push({ kg: numero(serie.kg), reps: reps?.comparar ?? null, repsTotal: reps?.total ?? null });
+    }
   }
   return hechas;
 }
@@ -129,7 +153,9 @@ export function calcularReporte(plan, registro, sesiones) {
     const comparable = marcas.length >= 2;
     const cambioKg = comparable ? redondear(fin.kg - inicio.kg) : null;
     const conPeso = marcas.map((m) => m.kg).filter((kg) => kg > 0);
-    const volumen = conSeries.flat().reduce((suma, s) => (s.kg > 0 && s.reps > 0 ? suma + s.kg * s.reps : suma), 0);
+    const volumen = conSeries
+      .flat()
+      .reduce((suma, s) => (s.kg > 0 && s.repsTotal > 0 ? suma + s.kg * s.repsTotal : suma), 0);
     return {
       nombre,
       sesiones: conSeries.length,

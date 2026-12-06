@@ -212,6 +212,23 @@ describe('calcularReporte: carga por ejercicio', () => {
     expect(press).toMatchObject({ sesiones: 2, primero: 60, ultimo: 60, cambioKg: null, cambioReps: null });
   });
 
+  it('repeticiones por lado («6/6», «4 c/l», «5 por lado») se comparan por lado', () => {
+    // archer push: semana 1 con 5 kg × 4/4; semana 2 sin peso × 6/6
+    const registro = {
+      p1: { 1: serie('5', '4/4'), 2: serie('5', '4 c/l') },
+      p2: { 1: serie('0', '6/6'), 2: serie('', '6 por lado') },
+    };
+    const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
+    expect(press).toMatchObject({ primero: 5, repsPrimero: 4, ultimo: 0, repsUltimo: 6, cambioKg: -5, cambioReps: 2 });
+    // el volumen suma los dos lados
+    expect(press.volumen).toBe(5 * 8 * 2);
+  });
+
+  it('si un lado hizo menos, cuenta el lado que hizo menos', () => {
+    const registro = { p1: { 1: serie('10', '6/5') } };
+    expect(calcularReporte(plan, registro, {}).ejercicios[0]).toMatchObject({ repsPrimero: 5, volumen: 110 });
+  });
+
   it('repeticiones por tiempo o en rango no se comparan, pero el peso sí', () => {
     const registro = { p1: { 1: serie('10', '20"') }, p2: { 1: serie('12', '8') } };
     const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
