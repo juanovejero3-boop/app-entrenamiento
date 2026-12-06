@@ -61,7 +61,9 @@ function mejoras(ejercicios) {
       ['Ejercicio', 'Peso', 'Cambio'],
       lista.map((e) => [
         celdaNombre(nombreCorto(e.nombre)),
-        { text: `${textoDeCarga(e.primero, e.repsPrimero)} a ${textoDeCarga(e.ultimo, e.repsUltimo)}` },
+        {
+          text: `${textoDeCarga(e.primero, e.repsTextoPrimero ?? e.repsPrimero)} a ${textoDeCarga(e.ultimo, e.repsTextoUltimo ?? e.repsUltimo)}`,
+        },
         { text: cambioDelEjercicio(e).texto, bold: true, color: '#15803d', alignment: 'center' },
       ]),
       ['*', 120, 100],
@@ -108,9 +110,13 @@ function ejercicios({ ejercicios: lista }) {
       ['Ejercicio', 'Peso (inicio a fin)', 'Cambio', 'Series', 'Volumen'],
       lista.map((e) => {
         const delta = cambioDelEjercicio(e);
-        const inicio = textoDeCarga(e.primero, e.repsPrimero);
+        const inicio = textoDeCarga(e.primero, e.repsTextoPrimero ?? e.repsPrimero);
         const peso =
-          e.primero === null ? 'Sin pesos' : delta ? `${inicio} a ${textoDeCarga(e.ultimo, e.repsUltimo)}` : inicio;
+          e.primero === null
+            ? 'Sin pesos'
+            : delta
+              ? `${inicio} a ${textoDeCarga(e.ultimo, e.repsTextoUltimo ?? e.repsUltimo)}`
+              : inicio;
         const cambio = delta
           ? { text: delta.texto, bold: true, alignment: 'center', color: COLOR_CAMBIO[delta.tendencia] }
           : { text: 'Sin comparación', color: COLOR.grisClaro, fontSize: 8, alignment: 'center' };

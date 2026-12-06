@@ -206,10 +206,17 @@ describe('calcularReporte: carga por ejercicio', () => {
     expect(press).toMatchObject({ primero: 0, ultimo: 0, mejor: null, cambioKg: 0, cambioPct: null, cambioReps: 2 });
   });
 
-  it('una sesión marcada sin anotar nada no es marca', () => {
+  it('una serie marcada sin anotar nada vale 0 kg con las repeticiones del plan', () => {
     const registro = { p1: { 1: serie('', '') }, p2: { 1: serie('60', '8') } };
     const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
-    expect(press).toMatchObject({ sesiones: 2, primero: 60, ultimo: 60, cambioKg: null, cambioReps: null });
+    expect(press).toMatchObject({
+      primero: 0,
+      repsPrimero: 8,
+      ultimo: 60,
+      cambioKg: 60,
+      cambioPct: null,
+      cambioReps: 0,
+    });
   });
 
   it('repeticiones por lado («6/6», «4 c/l», «5 por lado») se comparan por lado', () => {
@@ -227,6 +234,31 @@ describe('calcularReporte: carga por ejercicio', () => {
   it('si un lado hizo menos, cuenta el lado que hizo menos', () => {
     const registro = { p1: { 1: serie('10', '6/5') } };
     expect(calcularReporte(plan, registro, {}).ejercicios[0]).toMatchObject({ repsPrimero: 5, volumen: 110 });
+  });
+
+  it('una serie hecha con las repeticiones vacías usa las del plan (como la app al marcarla hecha)', () => {
+    const lateral = {
+      weeks: [
+        semana(1, dia('d1', 'Lunes', ej('a1', 'Archer', '2', { reps: '4/4' }))),
+        semana(2, dia('d2', 'Lunes', ej('a2', 'Archer', '2', { reps: '6/6' }))),
+      ],
+    };
+    const registro = { a1: { 1: serie('5', '') }, a2: { 1: serie('0', '') } };
+    expect(calcularReporte(lateral, registro, {}).ejercicios[0]).toMatchObject({
+      primero: 5,
+      repsPrimero: 4,
+      repsTextoPrimero: '4/4',
+      ultimo: 0,
+      repsUltimo: 6,
+      repsTextoUltimo: '6/6',
+      cambioReps: 2,
+    });
+  });
+
+  it('guarda cómo se anotaron las repeticiones para mostrarlas, aunque no se puedan comparar', () => {
+    const registro = { p1: { 1: serie('10', '20"') }, p2: { 1: serie('12', '8-10') } };
+    const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
+    expect(press).toMatchObject({ repsTextoPrimero: '20"', repsTextoUltimo: '8-10', cambioReps: null });
   });
 
   it('repeticiones por tiempo o en rango no se comparan, pero el peso sí', () => {
@@ -307,6 +339,8 @@ describe('textos de la carga', () => {
     expect(textoDeCarga(62.5, 8)).toBe('62,5 kg × 8');
     expect(textoDeCarga(0, 6)).toBe('0 kg × 6');
     expect(textoDeCarga(10, null)).toBe('10 kg');
+    expect(textoDeCarga(0, '6/6')).toBe('0 kg × 6/6');
+    expect(textoDeCarga(10, '20"')).toBe('10 kg × 20"');
   });
 
   it('cambioDelEjercicio: qué cambió y hacia dónde', () => {

@@ -186,12 +186,12 @@ function dibujarEjercicio(e) {
   const cambio = delta
     ? `<span class="${COLOR_CAMBIO[delta.tendencia]}">${esc(delta.texto)}</span>`
     : '<span class="text-gray-500">Sin comparación</span>';
-  const inicio = textoDeCarga(e.primero, e.repsPrimero);
+  const inicio = textoDeCarga(e.primero, e.repsTextoPrimero ?? e.repsPrimero);
   const peso =
     e.primero === null
       ? 'Sin pesos registrados'
       : delta
-        ? `${inicio} → ${textoDeCarga(e.ultimo, e.repsUltimo)}`
+        ? `${inicio} → ${textoDeCarga(e.ultimo, e.repsTextoUltimo ?? e.repsUltimo)}`
         : inicio;
   return `
     <div data-ejercicio-reporte class="bg-black/40 rounded-lg border border-gray-800 p-3 space-y-1">

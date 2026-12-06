@@ -55,8 +55,10 @@ function sesionDeEjercicio(ejercicio, registro) {
   for (let n = 1; n <= cantidadDeSeries(ejercicio); n++) {
     const serie = registro[ejercicio.id]?.[n];
     if (serie?.done === true) {
-      const reps = repeticiones(serie.reps);
-      hechas.push({ kg: numero(serie.kg), reps: reps?.comparar ?? null, repsTotal: reps?.total ?? null });
+      // Sin repeticiones anotadas, las del plan (lo mismo que anota la app al marcarla hecha con el campo vacío)
+      const repsTexto = String(serie.reps ?? '').trim() || String(ejercicio.reps ?? '').trim();
+      const reps = repeticiones(repsTexto);
+      hechas.push({ kg: numero(serie.kg), reps: reps?.comparar ?? null, repsTotal: reps?.total ?? null, repsTexto });
     }
   }
   return hechas;
@@ -67,16 +69,16 @@ const redondear = (n) => Math.round(n * 100) / 100;
 /**
  * La marca de una sesión: su serie más pesada (sin peso = 0 kg, peso corporal) y, a igual peso, la de más
  * repeticiones. null si no se anotó ni peso ni repeticiones.
- * @param {{ kg: number | null, reps: number | null }[]} hechas
- * @returns {{ kg: number, reps: number | null } | null}
+ * @param {{ kg: number | null, reps: number | null, repsTexto: string }[]} hechas
+ * @returns {{ kg: number, reps: number | null, repsTexto: string } | null}
  */
 function marcaDeSesion(hechas) {
   let marca = null;
   for (const s of hechas) {
     const kg = s.kg ?? 0;
-    if (!(kg > 0) && s.reps === null) continue;
+    if (!(kg > 0) && !s.repsTexto) continue;
     if (!marca || kg > marca.kg || (kg === marca.kg && (s.reps ?? -1) > (marca.reps ?? -1))) {
-      marca = { kg, reps: s.reps };
+      marca = { kg, reps: s.reps, repsTexto: s.repsTexto };
     }
   }
   return marca;
@@ -163,8 +165,10 @@ export function calcularReporte(plan, registro, sesiones) {
       volumen: redondear(volumen),
       primero: inicio?.kg ?? null,
       repsPrimero: inicio?.reps ?? null,
+      repsTextoPrimero: inicio?.repsTexto || null,
       ultimo: fin?.kg ?? null,
       repsUltimo: fin?.reps ?? null,
+      repsTextoUltimo: fin?.repsTexto || null,
       mejor: conPeso.length ? Math.max(...conPeso) : null,
       cambioKg,
       cambioPct: cambioKg === null || !(inicio.kg > 0) ? null : Math.round((cambioKg / inicio.kg) * 100),
@@ -198,9 +202,9 @@ export function mayoresMejoras(ejercicios, cantidad = 3) {
 const kg = (n) => `${String(n).replace('.', ',')} kg`;
 const conSigno = (n) => `${n > 0 ? '+' : ''}${n}`;
 
-/** «62,5 kg × 8», o solo «10 kg» si las repeticiones no son un número. */
+/** «62,5 kg × 8», «0 kg × 6/6» o «10 kg × 20"»; solo «10 kg» si no hay repeticiones. */
 export function textoDeCarga(kilos, reps) {
-  return `${kg(kilos)}${reps == null ? '' : ` × ${reps}`}`;
+  return `${kg(kilos)}${reps == null || reps === '' ? '' : ` × ${reps}`}`;
 }
 
 /**

@@ -184,6 +184,11 @@ describe('reporte del ciclo: carga por ejercicio', () => {
     expect(cambio.className).toContain('text-amber-300');
   });
 
+  it('muestra las repeticiones como las anotó el alumno, también las por lado', async () => {
+    await abrirReporte({ registro: { e1: { 1: hecha('5', '4/4') }, 'e1-s2': { 1: hecha('0', '6/6') } } });
+    expect(texto(tarjetaDe('Press banca').querySelector('[data-ej-peso]'))).toBe('5 kg × 4/4 → 0 kg × 6/6');
+  });
+
   it('con el mismo peso y más repeticiones es una mejora', async () => {
     await abrirReporte({ registro: { e1: { 1: hecha('60', '8') }, 'e1-s2': { 1: hecha('60', '10') } } });
     const cambio = tarjetaDe('Press banca').querySelector('[data-ej-cambio] span');
