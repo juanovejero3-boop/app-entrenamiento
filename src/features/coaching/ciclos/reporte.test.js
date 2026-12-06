@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularReporte, mayoresMejoras } from './reporte.js';
+import { calcularReporte, cambioDelEjercicio, mayoresMejoras, textoDeCarga } from './reporte.js';
 
 const ej = (id, name, sets = '3', extra = {}) => ({ id, name, sets, reps: '8', ...extra });
 const dia = (id, name, ...ejercicios) => ({
@@ -137,7 +137,15 @@ describe('calcularReporte: carga por ejercicio', () => {
   it('con una sola sesión con peso no hay cambio que informar', () => {
     const registro = { p1: { 1: serie('60') } };
     const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
-    expect(press).toMatchObject({ sesiones: 1, primero: 60, ultimo: 60, mejor: 60, cambioKg: null, cambioPct: null });
+    expect(press).toMatchObject({
+      sesiones: 1,
+      primero: 60,
+      ultimo: 60,
+      mejor: 60,
+      cambioKg: null,
+      cambioPct: null,
+      cambioReps: null,
+    });
   });
 
   it('suma el volumen (kg × repeticiones) de las series hechas', () => {
@@ -153,17 +161,61 @@ describe('calcularReporte: carga por ejercicio', () => {
     expect(press.mejor).toBe(62.5);
   });
 
-  it('una serie hecha sin peso (peso corporal) cuenta como serie hecha pero no como marca', () => {
-    const registro = { p1: { 1: { kg: '', reps: '10', done: true, skipped: false } } };
+  it('guarda las repeticiones de la serie más pesada de cada sesión y cuánto cambiaron', () => {
+    const registro = { p1: { 1: serie('60', '10'), 2: serie('62.5', '6') }, p2: { 1: serie('62.5', '8') } };
     const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
     expect(press).toMatchObject({
-      sesiones: 1,
-      seriesHechas: 1,
-      primero: null,
-      ultimo: null,
-      mejor: null,
-      cambioKg: null,
+      primero: 62.5,
+      repsPrimero: 6,
+      ultimo: 62.5,
+      repsUltimo: 8,
+      cambioKg: 0,
+      cambioReps: 2,
     });
+  });
+
+  it('a igual peso, la serie de la sesión es la de más repeticiones', () => {
+    const registro = { p1: { 1: serie('60', '6'), 2: serie('60', '9'), 3: serie('60', '7') } };
+    const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
+    expect(press).toMatchObject({ primero: 60, repsPrimero: 9 });
+  });
+
+  it('una serie sin peso (peso corporal, 0 kg) también es marca: se compara por kilos y repeticiones', () => {
+    // archer push: semana 1 con 5 kg × 4; semana 2 sin peso × 6
+    const registro = {
+      p1: { 1: serie('5', '4'), 2: serie('5', '4') },
+      p2: { 1: serie('0', '6'), 2: { kg: '', reps: '6', done: true, skipped: false } },
+    };
+    const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
+    expect(press).toMatchObject({
+      sesiones: 2,
+      primero: 5,
+      repsPrimero: 4,
+      ultimo: 0,
+      repsUltimo: 6,
+      mejor: 5,
+      cambioKg: -5,
+      cambioPct: -100,
+      cambioReps: 2,
+    });
+  });
+
+  it('solo con peso corporal: no hay mejor peso, pero se comparan las repeticiones', () => {
+    const registro = { p1: { 1: serie('', '10') }, p2: { 1: serie('0', '12') } };
+    const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
+    expect(press).toMatchObject({ primero: 0, ultimo: 0, mejor: null, cambioKg: 0, cambioPct: null, cambioReps: 2 });
+  });
+
+  it('una sesión marcada sin anotar nada no es marca', () => {
+    const registro = { p1: { 1: serie('', '') }, p2: { 1: serie('60', '8') } };
+    const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
+    expect(press).toMatchObject({ sesiones: 2, primero: 60, ultimo: 60, cambioKg: null, cambioReps: null });
+  });
+
+  it('repeticiones por tiempo o en rango no se comparan, pero el peso sí', () => {
+    const registro = { p1: { 1: serie('10', '20"') }, p2: { 1: serie('12', '8') } };
+    const press = calcularReporte(plan, registro, {}).ejercicios.find((e) => e.nombre === 'Press banca');
+    expect(press).toMatchObject({ repsPrimero: null, repsUltimo: 8, cambioKg: 2, cambioReps: null });
   });
 
   it('ignora lo que no se hizo: pesos escritos en series pendientes u omitidas', () => {
@@ -217,7 +269,58 @@ describe('mayoresMejoras', () => {
     expect(mayoresMejoras(lista, 10).map((e) => e.nombre)).toEqual(['B', 'A', 'F', 'G']);
   });
 
+  it('también cuentan las que subieron repeticiones con el mismo peso, después de las que subieron peso', () => {
+    const conReps = [
+      { nombre: 'R', cambioKg: 0, cambioPct: 0, cambioReps: 3 },
+      { nombre: 'K', cambioKg: 5, cambioPct: 10, cambioReps: -2 },
+      { nombre: 'R2', cambioKg: 0, cambioPct: null, cambioReps: 5 },
+      { nombre: 'Z', cambioKg: 5, cambioPct: null, cambioReps: null },
+      { nombre: 'M', cambioKg: -5, cambioPct: -100, cambioReps: 2 },
+    ];
+    expect(mayoresMejoras(conReps, 10).map((e) => e.nombre)).toEqual(['Z', 'K', 'R2', 'R']);
+  });
+
   it('sin mejoras devuelve una lista vacía', () => {
     expect(mayoresMejoras([{ nombre: 'X', cambioKg: -1, cambioPct: -2 }])).toEqual([]);
+  });
+});
+
+describe('textos de la carga', () => {
+  it('textoDeCarga: kilos y repeticiones', () => {
+    expect(textoDeCarga(62.5, 8)).toBe('62,5 kg × 8');
+    expect(textoDeCarga(0, 6)).toBe('0 kg × 6');
+    expect(textoDeCarga(10, null)).toBe('10 kg');
+  });
+
+  it('cambioDelEjercicio: qué cambió y hacia dónde', () => {
+    expect(cambioDelEjercicio({ cambioKg: null, cambioReps: null })).toBeNull();
+    expect(cambioDelEjercicio({ cambioKg: 5, cambioPct: 8, cambioReps: 0 })).toEqual({
+      texto: '+5 kg (+8 %)',
+      tendencia: 'sube',
+    });
+    expect(cambioDelEjercicio({ cambioKg: -10, cambioPct: -14, cambioReps: null })).toEqual({
+      texto: '-10 kg (-14 %)',
+      tendencia: 'baja',
+    });
+    expect(cambioDelEjercicio({ cambioKg: 0, cambioPct: 0, cambioReps: 2 })).toEqual({
+      texto: '+2 reps',
+      tendencia: 'sube',
+    });
+    expect(cambioDelEjercicio({ cambioKg: 0, cambioPct: null, cambioReps: -1 })).toEqual({
+      texto: '-1 rep',
+      tendencia: 'baja',
+    });
+    expect(cambioDelEjercicio({ cambioKg: -5, cambioPct: -100, cambioReps: 2 })).toEqual({
+      texto: '-5 kg (-100 %) · +2 reps',
+      tendencia: 'mixto',
+    });
+    expect(cambioDelEjercicio({ cambioKg: 5, cambioPct: null, cambioReps: 1 })).toEqual({
+      texto: '+5 kg · +1 rep',
+      tendencia: 'sube',
+    });
+    expect(cambioDelEjercicio({ cambioKg: 0, cambioPct: 0, cambioReps: 0 })).toEqual({
+      texto: 'Igual',
+      tendencia: 'igual',
+    });
   });
 });

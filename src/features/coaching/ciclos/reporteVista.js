@@ -7,7 +7,7 @@ import { nombreDelAlumno } from '../pdf/alumno.js';
 import { repo } from '../repo/index.js';
 import { rangoDelPlan } from '../entrenamiento/plan.js';
 import { mostrarPdfReporte } from './mostrarPdfReporte.js';
-import { calcularReporte, mayoresMejoras } from './reporte.js';
+import { calcularReporte, cambioDelEjercicio, mayoresMejoras, textoDeCarga } from './reporte.js';
 
 /** Qué hacer al tocar «Volver»; lo define quien abre la pantalla. */
 let alVolverActual = null;
@@ -122,7 +122,7 @@ function dibujarMejoras({ ejercicios }) {
           (e) => `
         <div data-mejora class="flex items-center justify-between gap-3">
           <p class="text-sm font-bold text-white min-w-0 break-words">${esc(nombreCorto(e.nombre))}</p>
-          <p class="shrink-0 text-sm font-black text-emerald-300">+${kg(e.cambioKg)} <span class="text-xs">(+${e.cambioPct} %)</span></p>
+          <p class="shrink-0 text-sm font-black text-emerald-300">${esc(cambioDelEjercicio(e).texto)}</p>
         </div>`,
         )
         .join('')}
@@ -170,23 +170,29 @@ function dibujarEjercicios({ ejercicios }) {
   return `
     <div class="space-y-2">
       ${ejercicios.map(dibujarEjercicio).join('')}
-      <p class="text-[10px] text-gray-500">Cada sesión se compara por su peso más alto. El volumen es kg × repeticiones de las series hechas (no cuenta las que son por tiempo).</p>
+      <p class="text-[10px] text-gray-500">Cada sesión se compara por su serie más pesada (sin peso cuenta como 0 kg) y sus repeticiones. El volumen es kg × repeticiones de las series hechas (no cuenta las que son por tiempo).</p>
     </div>`;
 }
 
+const COLOR_CAMBIO = {
+  sube: 'text-emerald-300',
+  baja: 'text-red-300',
+  mixto: 'text-amber-300',
+  igual: 'text-gray-300',
+};
+
 function dibujarEjercicio(e) {
-  let cambio = '<span class="text-gray-500">Sin comparación</span>';
-  if (e.cambioKg !== null) {
-    const signo = e.cambioKg > 0 ? '+' : '';
-    const color = e.cambioKg > 0 ? 'text-emerald-300' : e.cambioKg < 0 ? 'text-red-300' : 'text-gray-300';
-    cambio = `<span class="${color}">${signo}${kg(e.cambioKg)} (${signo}${e.cambioPct} %)</span>`;
-  }
+  const delta = cambioDelEjercicio(e);
+  const cambio = delta
+    ? `<span class="${COLOR_CAMBIO[delta.tendencia]}">${esc(delta.texto)}</span>`
+    : '<span class="text-gray-500">Sin comparación</span>';
+  const inicio = textoDeCarga(e.primero, e.repsPrimero);
   const peso =
     e.primero === null
       ? 'Sin pesos registrados'
-      : e.primero === e.ultimo && e.sesiones < 2
-        ? kg(e.primero)
-        : `${kg(e.primero)} → ${kg(e.ultimo)}`;
+      : delta
+        ? `${inicio} → ${textoDeCarga(e.ultimo, e.repsUltimo)}`
+        : inicio;
   return `
     <div data-ejercicio-reporte class="bg-black/40 rounded-lg border border-gray-800 p-3 space-y-1">
       <p data-ej-nombre title="${esc(e.nombre)}" class="text-sm font-bold text-white break-words">${esc(nombreCorto(e.nombre))}</p>

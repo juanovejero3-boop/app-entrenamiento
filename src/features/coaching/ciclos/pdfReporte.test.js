@@ -95,6 +95,15 @@ describe('PDF del reporte del ciclo', () => {
     expect(t).toContain('Sin comparación');
   });
 
+  it('la carga lleva las repeticiones y el cambio de repeticiones', () => {
+    const registro2 = { p1: { 1: { ...hecha('5'), reps: '4' } }, p2: { 1: { ...hecha('0'), reps: '6' } } };
+    const t = textoDe(
+      docReporte(plan, ALUMNO, calcularReporte(plan, registro2, {}), { fecha: '2026-11-06', estado: 'activo' }),
+    );
+    expect(t).toContain('5 kg × 4 a 0 kg × 6');
+    expect(t).toContain('-5 kg (-100 %) · +2 reps');
+  });
+
   it('lo que más subió se destaca si hay mejoras', () => {
     expect(texto()).toMatch(/LO QUE M[ÁA]S SUBI[ÓO]/i);
   });

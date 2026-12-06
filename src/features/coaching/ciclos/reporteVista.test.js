@@ -150,7 +150,7 @@ describe('reporte del ciclo: carga por ejercicio', () => {
   it('une las dos semanas de un ejercicio y muestra de qué peso a qué peso fue', async () => {
     await abrirReporte({ registro: registroConProgreso });
     const press = tarjetaDe('Press banca');
-    expect(texto(press.querySelector('[data-ej-peso]'))).toBe('62,5 kg → 67,5 kg');
+    expect(texto(press.querySelector('[data-ej-peso]'))).toBe('62,5 kg × 8 → 67,5 kg × 8');
     expect(texto(press.querySelector('[data-ej-cambio]'))).toBe('+5 kg (+8 %)');
     expect(texto(press.querySelector('[data-ej-detalle]'))).toContain('2 sesiones');
     expect(texto(press.querySelector('[data-ej-detalle]'))).toContain('mejor 67,5 kg');
@@ -159,7 +159,7 @@ describe('reporte del ciclo: carga por ejercicio', () => {
   it('un ejercicio con una sola sesión no tiene comparación', async () => {
     await abrirReporte({ registro: registroConProgreso });
     const fondos = tarjetaDe('Fondos');
-    expect(texto(fondos.querySelector('[data-ej-peso]'))).toBe('20 kg');
+    expect(texto(fondos.querySelector('[data-ej-peso]'))).toBe('20 kg × 8');
     expect(texto(fondos.querySelector('[data-ej-cambio]'))).toBe('Sin comparación');
   });
 
@@ -173,6 +173,23 @@ describe('reporte del ciclo: carga por ejercicio', () => {
     const cambio = tarjetaDe('Press banca').querySelector('[data-ej-cambio] span');
     expect(cambio.textContent).toBe('-10 kg (-14 %)');
     expect(cambio.className).toContain('text-red-300');
+  });
+
+  it('compara también las repeticiones, aunque una sesión sea sin peso', async () => {
+    await abrirReporte({ registro: { e1: { 1: hecha('5', '4') }, 'e1-s2': { 1: hecha('0', '6') } } });
+    const press = tarjetaDe('Press banca');
+    expect(texto(press.querySelector('[data-ej-peso]'))).toBe('5 kg × 4 → 0 kg × 6');
+    const cambio = press.querySelector('[data-ej-cambio] span');
+    expect(cambio.textContent).toBe('-5 kg (-100 %) · +2 reps');
+    expect(cambio.className).toContain('text-amber-300');
+  });
+
+  it('con el mismo peso y más repeticiones es una mejora', async () => {
+    await abrirReporte({ registro: { e1: { 1: hecha('60', '8') }, 'e1-s2': { 1: hecha('60', '10') } } });
+    const cambio = tarjetaDe('Press banca').querySelector('[data-ej-cambio] span');
+    expect(cambio.textContent).toBe('+2 reps');
+    expect(cambio.className).toContain('text-emerald-300');
+    expect(texto($('[data-mejora]'))).toContain('+2 reps');
   });
 
   it('lo que más subió aparece destacado arriba, de mayor a menor', async () => {

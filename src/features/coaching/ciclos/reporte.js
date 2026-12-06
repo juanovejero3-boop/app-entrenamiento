@@ -2,7 +2,8 @@
 // recibe el plan, lo que anotó el alumno (registro por serie) y los días que terminó (sesiones), y calcula
 //   - adherencia: días hechos / no entrenados / pendientes,
 //   - series: hechas / omitidas / pendientes, en total y por semana,
-//   - carga por ejercicio: cómo cambió el peso entre su primera y su última sesión, el mejor peso y el volumen.
+//   - carga por ejercicio: cómo cambiaron el peso y las repeticiones entre su primera y su última sesión, el mejor
+//     peso y el volumen.
 // Un ejercicio se reconoce por su nombre a lo largo del ciclo (cada semana tiene sus propios ids).
 import { plano } from '../../../lib/texto.js';
 import { cantidadDeSeries } from '../alumno/registro.js';
@@ -35,6 +36,26 @@ function sesionDeEjercicio(ejercicio, registro) {
     if (serie?.done === true) hechas.push({ kg: numero(serie.kg), reps: numero(serie.reps) });
   }
   return hechas;
+}
+
+const redondear = (n) => Math.round(n * 100) / 100;
+
+/**
+ * La marca de una sesión: su serie más pesada (sin peso = 0 kg, peso corporal) y, a igual peso, la de más
+ * repeticiones. null si no se anotó ni peso ni repeticiones.
+ * @param {{ kg: number | null, reps: number | null }[]} hechas
+ * @returns {{ kg: number, reps: number | null } | null}
+ */
+function marcaDeSesion(hechas) {
+  let marca = null;
+  for (const s of hechas) {
+    const kg = s.kg ?? 0;
+    if (!(kg > 0) && s.reps === null) continue;
+    if (!marca || kg > marca.kg || (kg === marca.kg && (s.reps ?? -1) > (marca.reps ?? -1))) {
+      marca = { kg, reps: s.reps };
+    }
+  }
+  return marca;
 }
 
 /**
@@ -102,23 +123,26 @@ export function calcularReporte(plan, registro, sesiones) {
   }
   const ejercicios = [...porNombre.values()].map(({ nombre, apariciones }) => {
     const conSeries = apariciones.filter((hechas) => hechas.length);
-    const topes = conSeries
-      .map((hechas) => Math.max(...hechas.map((s) => s.kg ?? -Infinity)))
-      .filter((kg) => kg > 0 && Number.isFinite(kg));
-    const primero = topes.length ? topes[0] : null;
-    const ultimo = topes.length ? topes[topes.length - 1] : null;
-    const cambioKg = topes.length >= 2 ? Math.round((ultimo - primero) * 100) / 100 : null;
+    const marcas = conSeries.map(marcaDeSesion).filter(Boolean);
+    const inicio = marcas[0] ?? null;
+    const fin = marcas.at(-1) ?? null;
+    const comparable = marcas.length >= 2;
+    const cambioKg = comparable ? redondear(fin.kg - inicio.kg) : null;
+    const conPeso = marcas.map((m) => m.kg).filter((kg) => kg > 0);
     const volumen = conSeries.flat().reduce((suma, s) => (s.kg > 0 && s.reps > 0 ? suma + s.kg * s.reps : suma), 0);
     return {
       nombre,
       sesiones: conSeries.length,
       seriesHechas: conSeries.reduce((suma, hechas) => suma + hechas.length, 0),
-      volumen: Math.round(volumen * 100) / 100,
-      primero,
-      ultimo,
-      mejor: topes.length ? Math.max(...topes) : null,
+      volumen: redondear(volumen),
+      primero: inicio?.kg ?? null,
+      repsPrimero: inicio?.reps ?? null,
+      ultimo: fin?.kg ?? null,
+      repsUltimo: fin?.reps ?? null,
+      mejor: conPeso.length ? Math.max(...conPeso) : null,
       cambioKg,
-      cambioPct: cambioKg === null ? null : Math.round((cambioKg / primero) * 100),
+      cambioPct: cambioKg === null || !(inicio.kg > 0) ? null : Math.round((cambioKg / inicio.kg) * 100),
+      cambioReps: comparable && inicio.reps !== null && fin.reps !== null ? fin.reps - inicio.reps : null,
     };
   });
 
@@ -132,10 +156,45 @@ export function calcularReporte(plan, registro, sesiones) {
   };
 }
 
-/** Los ejercicios que más subieron de peso (en porcentaje), de mayor a menor. Solo cuentan los que subieron. */
+const subioPeso = (e) => e.cambioKg !== null && e.cambioKg > 0;
+const subioReps = (e) => e.cambioKg === 0 && e.cambioReps > 0;
+
+/**
+ * Los ejercicios que más mejoraron: primero los que subieron de peso (en porcentaje, de mayor a menor; los que
+ * arrancaron sin peso van adelante) y después los que, con el mismo peso, hicieron más repeticiones.
+ */
 export function mayoresMejoras(ejercicios, cantidad = 3) {
-  return ejercicios
-    .filter((e) => e.cambioKg !== null && e.cambioKg > 0)
-    .sort((a, b) => b.cambioPct - a.cambioPct)
-    .slice(0, cantidad);
+  const porPeso = ejercicios.filter(subioPeso).sort((a, b) => (b.cambioPct ?? Infinity) - (a.cambioPct ?? Infinity));
+  const porReps = ejercicios.filter(subioReps).sort((a, b) => b.cambioReps - a.cambioReps);
+  return [...porPeso, ...porReps].slice(0, cantidad);
+}
+
+const kg = (n) => `${String(n).replace('.', ',')} kg`;
+const conSigno = (n) => `${n > 0 ? '+' : ''}${n}`;
+
+/** «62,5 kg × 8», o solo «10 kg» si las repeticiones no son un número. */
+export function textoDeCarga(kilos, reps) {
+  return `${kg(kilos)}${reps == null ? '' : ` × ${reps}`}`;
+}
+
+/**
+ * Qué cambió entre la primera y la última sesión del ejercicio, y hacia dónde: sube, baja, mixto (por ejemplo,
+ * menos peso pero más repeticiones) o igual. null si no hay con qué comparar.
+ * @returns {{ texto: string, tendencia: 'sube' | 'baja' | 'mixto' | 'igual' } | null}
+ */
+export function cambioDelEjercicio({ cambioKg, cambioPct, cambioReps }) {
+  if (cambioKg == null && cambioReps == null) return null;
+  const partes = [];
+  const signos = [];
+  if (cambioKg) {
+    partes.push(`${conSigno(cambioKg).replace('.', ',')} kg${cambioPct == null ? '' : ` (${conSigno(cambioPct)} %)`}`);
+    signos.push(Math.sign(cambioKg));
+  }
+  if (cambioReps) {
+    partes.push(`${conSigno(cambioReps)} ${Math.abs(cambioReps) === 1 ? 'rep' : 'reps'}`);
+    signos.push(Math.sign(cambioReps));
+  }
+  if (!partes.length) return { texto: 'Igual', tendencia: 'igual' };
+  const tendencia = signos.every((x) => x > 0) ? 'sube' : signos.every((x) => x < 0) ? 'baja' : 'mixto';
+  return { texto: partes.join(' · '), tendencia };
 }

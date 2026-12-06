@@ -15,7 +15,7 @@ import {
 } from '../pdf/documento.js';
 import { rangoDelPlan } from '../entrenamiento/plan.js';
 import { textoDeSemanas } from './informes.js';
-import { mayoresMejoras } from './reporte.js';
+import { cambioDelEjercicio, mayoresMejoras, textoDeCarga } from './reporte.js';
 
 const ESTADOS = { activo: 'En curso', finalizado: 'Finalizado', borrador: 'Borrador' };
 
@@ -61,8 +61,8 @@ function mejoras(ejercicios) {
       ['Ejercicio', 'Peso', 'Cambio'],
       lista.map((e) => [
         celdaNombre(nombreCorto(e.nombre)),
-        { text: `${kg(e.primero)} a ${kg(e.ultimo)}` },
-        { text: `+${kg(e.cambioKg)} (+${e.cambioPct} %)`, bold: true, color: '#15803d', alignment: 'center' },
+        { text: `${textoDeCarga(e.primero, e.repsPrimero)} a ${textoDeCarga(e.ultimo, e.repsUltimo)}` },
+        { text: cambioDelEjercicio(e).texto, bold: true, color: '#15803d', alignment: 'center' },
       ]),
       ['*', 120, 100],
     ),
@@ -97,6 +97,8 @@ function semanas({ semanas: lista }) {
   ];
 }
 
+const COLOR_CAMBIO = { sube: '#15803d', baja: COLOR.rojo, mixto: '#b45309', igual: COLOR.gris };
+
 function ejercicios({ ejercicios: lista }) {
   if (!lista.length) return [];
   return [
@@ -105,17 +107,13 @@ function ejercicios({ ejercicios: lista }) {
     tabla(
       ['Ejercicio', 'Peso (inicio a fin)', 'Cambio', 'Series', 'Volumen'],
       lista.map((e) => {
+        const delta = cambioDelEjercicio(e);
+        const inicio = textoDeCarga(e.primero, e.repsPrimero);
         const peso =
-          e.primero === null ? 'Sin pesos' : e.sesiones < 2 ? kg(e.primero) : `${kg(e.primero)} a ${kg(e.ultimo)}`;
-        const cambio =
-          e.cambioKg === null
-            ? { text: 'Sin comparación', color: COLOR.grisClaro, fontSize: 8, alignment: 'center' }
-            : {
-                text: `${e.cambioKg > 0 ? '+' : ''}${kg(e.cambioKg)} (${e.cambioKg > 0 ? '+' : ''}${e.cambioPct} %)`,
-                bold: true,
-                alignment: 'center',
-                color: e.cambioKg > 0 ? '#15803d' : e.cambioKg < 0 ? COLOR.rojo : COLOR.gris,
-              };
+          e.primero === null ? 'Sin pesos' : delta ? `${inicio} a ${textoDeCarga(e.ultimo, e.repsUltimo)}` : inicio;
+        const cambio = delta
+          ? { text: delta.texto, bold: true, alignment: 'center', color: COLOR_CAMBIO[delta.tendencia] }
+          : { text: 'Sin comparación', color: COLOR.grisClaro, fontSize: 8, alignment: 'center' };
         return [
           celdaNombre(
             nombreCorto(e.nombre),
@@ -130,7 +128,7 @@ function ejercicios({ ejercicios: lista }) {
       ['*', 95, 80, 35, 60],
     ),
     {
-      text: 'Cada sesión se compara por su peso más alto. El volumen es kg × repeticiones de las series hechas (no cuenta las que son por tiempo).',
+      text: 'Cada sesión se compara por su serie más pesada (sin peso cuenta como 0 kg) y sus repeticiones. El volumen es kg × repeticiones de las series hechas (no cuenta las que son por tiempo).',
       fontSize: 8,
       color: COLOR.grisClaro,
       margin: [0, 6, 0, 0],
