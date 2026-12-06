@@ -1,0 +1,166 @@
+// PDF del reporte de un ciclo: el resumen (adherencia y series), lo que más subió, cómo fue cada semana y cómo
+// cambió el peso de cada ejercicio. Mismo estilo que los otros PDF de Prime Physique.
+import { nombreDelAlumno } from '../pdf/alumno.js';
+import {
+  COLOR,
+  celdaNombre,
+  documento,
+  encabezado,
+  tabla,
+  tarjeta,
+  textoVacio,
+  tituloSeccion,
+} from '../pdf/documento.js';
+import { rangoDelPlan } from '../entrenamiento/plan.js';
+import { mayoresMejoras } from './reporte.js';
+
+const ESTADOS = { activo: 'En curso', finalizado: 'Finalizado', borrador: 'Borrador' };
+
+const kg = (n) => `${String(n).replace('.', ',')} kg`;
+const pct = (n) => (n === null ? '—' : `${n} %`);
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+const diaYMes = (fecha) => {
+  const [, mes, dia] = fecha.split('-');
+  return `${Number(dia)}/${Number(mes)}`;
+};
+/** El nombre sin la lista de músculos que suele venir después del guion. */
+const nombreCorto = (nombre) => nombre.split(' - ')[0].trim() || nombre;
+
+const TEXTO_DE_DIA = { hecho: 'hecho', omitido: 'no entrenado', pendiente: 'pendiente' };
+const COLOR_DE_DIA = { hecho: '#15803d', omitido: COLOR.rojo, pendiente: COLOR.grisClaro };
+
+function resumen({ dias, series }) {
+  return tarjeta([
+    [
+      'Adherencia',
+      `${pct(dias.pct)} · ${dias.hechos} de ${dias.total} días entrenados${dias.pendientes ? ` · ${plural(dias.pendientes, 'pendiente', 'pendientes')}` : ''}`,
+    ],
+    ['Series hechas', `${pct(series.pct)} · ${series.hechas} de ${series.total}`],
+    [
+      'Días no entrenados',
+      dias.omitidos
+        ? `${plural(dias.omitidos, 'día marcado como no entrenado', 'días marcados como no entrenados')}`
+        : 'Ninguno',
+    ],
+    [
+      'Series omitidas',
+      series.omitidas ? `${plural(series.omitidas, 'marcada como no hecha', 'marcadas como no hechas')}` : 'Ninguna',
+    ],
+  ]);
+}
+
+function mejoras(ejercicios) {
+  const lista = mayoresMejoras(ejercicios);
+  if (!lista.length) return [];
+  return [
+    tituloSeccion('Lo que más subió'),
+    tabla(
+      ['Ejercicio', 'Peso', 'Cambio'],
+      lista.map((e) => [
+        celdaNombre(nombreCorto(e.nombre)),
+        { text: `${kg(e.primero)} a ${kg(e.ultimo)}` },
+        { text: `+${kg(e.cambioKg)} (+${e.cambioPct} %)`, bold: true, color: '#15803d', alignment: 'center' },
+      ]),
+      ['*', 120, 100],
+    ),
+  ];
+}
+
+function semanas({ semanas: lista }) {
+  return [
+    tituloSeccion('Semana por semana'),
+    tabla(
+      ['Semana', 'Series', 'Días'],
+      lista.map((s) => [
+        celdaNombre(s.nombre),
+        { text: `${s.series.hechas} / ${s.series.total}`, alignment: 'center' },
+        {
+          text: s.dias.length
+            ? s.dias.flatMap((d, i) => [
+                ...(i ? [{ text: '\n' }] : []),
+                { text: `${d.nombre} · ` },
+                {
+                  text: `${TEXTO_DE_DIA[d.estado]}${d.fecha ? ` ${diaYMes(d.fecha)}` : ''}`,
+                  color: COLOR_DE_DIA[d.estado],
+                  bold: d.estado !== 'pendiente',
+                },
+              ])
+            : 'Sin días con ejercicios',
+          fontSize: 9,
+        },
+      ]),
+      ['*', 45, 220],
+    ),
+  ];
+}
+
+function ejercicios({ ejercicios: lista }) {
+  if (!lista.length) return [];
+  return [
+    // En hoja nueva: así el título nunca queda solo al pie de la página anterior, separado de su tabla
+    tituloSeccion('Carga por ejercicio', { pageBreak: 'before' }),
+    tabla(
+      ['Ejercicio', 'Peso (inicio a fin)', 'Cambio', 'Series', 'Volumen'],
+      lista.map((e) => {
+        const peso =
+          e.primero === null ? 'Sin pesos' : e.sesiones < 2 ? kg(e.primero) : `${kg(e.primero)} a ${kg(e.ultimo)}`;
+        const cambio =
+          e.cambioKg === null
+            ? { text: 'Sin comparación', color: COLOR.grisClaro, fontSize: 8, alignment: 'center' }
+            : {
+                text: `${e.cambioKg > 0 ? '+' : ''}${kg(e.cambioKg)} (${e.cambioKg > 0 ? '+' : ''}${e.cambioPct} %)`,
+                bold: true,
+                alignment: 'center',
+                color: e.cambioKg > 0 ? '#15803d' : e.cambioKg < 0 ? COLOR.rojo : COLOR.gris,
+              };
+        return [
+          celdaNombre(
+            nombreCorto(e.nombre),
+            e.mejor !== null ? `Mejor ${kg(e.mejor)} · ${plural(e.sesiones, 'sesión', 'sesiones')}` : '',
+          ),
+          { text: peso },
+          cambio,
+          { text: String(e.seriesHechas), alignment: 'center' },
+          { text: e.volumen > 0 ? `${Math.round(e.volumen).toLocaleString('es-AR')} kg` : '—', alignment: 'center' },
+        ];
+      }),
+      ['*', 95, 80, 35, 60],
+    ),
+    {
+      text: 'Cada sesión se compara por su peso más alto. El volumen es kg × repeticiones de las series hechas (no cuenta las que son por tiempo).',
+      fontSize: 8,
+      color: COLOR.grisClaro,
+      margin: [0, 6, 0, 0],
+    },
+  ];
+}
+
+/**
+ * @param {{ macroName: string, startDate?: string, weeks: object[] }} plan
+ * @param {{ name?: string, email?: string }} alumno
+ * @param {ReturnType<typeof import('./reporte.js').calcularReporte>} reporte
+ * @param {{ fecha: string, estado: 'activo' | 'finalizado' | 'borrador' }} opciones  fecha de emisión (AAAA-MM-DD)
+ */
+export function docReporte(plan, alumno, reporte, { fecha, estado }) {
+  const rango = rangoDelPlan(plan);
+  const contenido = [
+    ...encabezado(fecha),
+    tarjeta([
+      ['Alumno', nombreDelAlumno(alumno)],
+      ['Ciclo', plan.macroName],
+      ['Fechas', rango ? `${rango.inicio} – ${rango.fin}` : 'Sin fecha de inicio'],
+      ['Estado', ESTADOS[estado] ?? ESTADOS.borrador],
+    ]),
+    tituloSeccion('Reporte del ciclo'),
+  ];
+
+  if (reporte.dias.total === 0) {
+    contenido.push(textoVacio('Este ciclo todavía no tiene días con ejercicios: no hay nada para reportar.'));
+  } else {
+    if (reporte.dias.hechos === 0 && reporte.dias.omitidos === 0 && reporte.series.hechas === 0) {
+      contenido.push(textoVacio('El alumno todavía no registró entrenamientos en este ciclo.'));
+    }
+    contenido.push(resumen(reporte), ...mejoras(reporte.ejercicios), ...semanas(reporte), ...ejercicios(reporte));
+  }
+  return documento(contenido, `Reporte · ${nombreDelAlumno(alumno)} · ${plan.macroName}`);
+}

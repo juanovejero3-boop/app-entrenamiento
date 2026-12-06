@@ -13,6 +13,7 @@ import { crearPlan, rangoDelPlan } from '../entrenamiento/plan.js';
 import { nombreDelAlumno } from '../pdf/alumno.js';
 import { repo } from '../repo/index.js';
 import { cicloActivo, fechaInicioSugerida, planCopiado } from './ciclos.js';
+import { abrirReporteDelCiclo } from './reporteVista.js';
 
 /**
  * @type {{
@@ -140,6 +141,7 @@ function dibujarCiclo(ciclo) {
   const acciones = [
     boton('cicloEditar', claseNeutro, '<i class="fa-solid fa-pen mr-1"></i>Editar'),
     boton('cicloVer', claseNeutro, '<i class="fa-solid fa-eye mr-1"></i>Ver'),
+    estado !== 'borrador' && boton('cicloReporte', claseNeutro, '<i class="fa-solid fa-chart-line mr-1"></i>Reporte'),
     estado === 'borrador' && boton('cicloMostrar', claseVerde, '<i class="fa-solid fa-eye mr-1"></i>Mostrar al alumno'),
     estado === 'activo' && boton('cicloOcultar', claseNeutro, '<i class="fa-solid fa-eye-slash mr-1"></i>Ocultar'),
     estado === 'activo' &&
@@ -183,6 +185,12 @@ const reabrirLista = () =>
 function editar(id) {
   const { content, alumno } = actual;
   return abrirConstructorDePlanes(content, alumno, { cicloId: id, alVolver: reabrirLista });
+}
+
+/** El reporte del ciclo (adherencia, series y carga por ejercicio); «Volver» regresa a la lista. */
+function reporte(id) {
+  const { content, alumno } = actual;
+  return abrirReporteDelCiclo(content, alumno, cicloDe(id), { alVolver: reabrirLista });
 }
 
 function ver(id) {
@@ -263,6 +271,7 @@ registrarAcciones({
   cicloCrear: () => crear(),
   cicloEditar: (el) => editar(el.dataset.id),
   cicloVer: (el) => ver(el.dataset.id),
+  cicloReporte: (el) => reporte(el.dataset.id),
   cicloMostrar: (el) => mostrar(el.dataset.id),
   cicloOcultar: (el) => ocultar(el.dataset.id),
   cicloFinalizar: (el) => finalizar(el.dataset.id),
