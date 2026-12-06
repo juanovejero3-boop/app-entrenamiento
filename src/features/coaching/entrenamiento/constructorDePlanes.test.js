@@ -124,12 +124,14 @@ describe('constructor de planes: datos del macrociclo', () => {
     });
   });
 
+  // El cálculo de las fechas se prueba en plan.test.js; acá, que la pantalla las cambie en el momento (sin esperar
+  // al guardado ni a otra acción asíncrona: arranca con las semanas ya armadas en lugar de generarlas)
   it('cambiar la fecha de inicio actualiza las fechas del mapa de semanas', async () => {
+    await sembrarPlan(ALUMNO.id, generarEstructura(crearPlan({ fechaInicio: '2026-10-19' }), 2, 1));
     await abrir();
-    await generar(2, 1);
+    expect($('[data-resumen-semana="1"]').textContent).toContain('26/10 - 01/11');
 
     cambiar($('[data-campo="startDate"]'), '2026-11-02');
-    await esperar();
 
     expect($('[data-resumen-semana="1"]').textContent).toContain('09/11 - 15/11');
   });
