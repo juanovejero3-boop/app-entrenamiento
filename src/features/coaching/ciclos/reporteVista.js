@@ -7,7 +7,14 @@ import { nombreDelAlumno } from '../pdf/alumno.js';
 import { repo } from '../repo/index.js';
 import { rangoDelPlan } from '../entrenamiento/plan.js';
 import { mostrarPdfReporte } from './mostrarPdfReporte.js';
-import { calcularReporte, cambioDelEjercicio, mayoresMejoras, textoDeCarga, textoDeSeries } from './reporte.js';
+import {
+  calcularReporte,
+  cambioDelEjercicio,
+  gruposDeCarga,
+  mayoresMejoras,
+  textoDeCarga,
+  textoDeSeries,
+} from './reporte.js';
 
 /** Qué hacer al tocar «Volver»; lo define quien abre la pantalla. */
 let alVolverActual = null;
@@ -33,11 +40,16 @@ export async function abrirReporteDelCiclo(content, alumno, ciclo, { alVolver, p
   content.innerHTML = '<p class="text-sm text-gray-400 text-center py-10">Calculando el reporte…</p>';
   let reporte;
   try {
-    const [registro, sesiones] = await Promise.all([
+    const [registro, sesiones, observaciones] = await Promise.all([
       repo.cargarRegistroDelCiclo(ciclo.id),
       repo.cargarSesionesDelCiclo(ciclo.id),
+      // Sin las observaciones el reporte igual sirve: que no lo trabe
+      repo.cargarObservaciones(ciclo.id).catch((error) => {
+        console.error('No se pudieron cargar las observaciones', error);
+        return {};
+      }),
     ]);
-    reporte = calcularReporte(ciclo.plan, registro, sesiones);
+    reporte = calcularReporte(ciclo.plan, registro, sesiones, observaciones);
     pdfActual = () => pdf(ciclo.plan, alumno, reporte, { estado: ciclo.estado });
   } catch (error) {
     console.error('No se pudo armar el reporte', error);
@@ -165,11 +177,13 @@ function dibujarSemanas({ semanas }) {
     .join('')}</div>`;
 }
 
-function dibujarEjercicios({ ejercicios }) {
-  if (!ejercicios.length) return '<p class="text-xs text-gray-500">No hay ejercicios en este ciclo.</p>';
+function dibujarEjercicios(r) {
+  if (!r.ejercicios.length) return '<p class="text-xs text-gray-500">No hay ejercicios en este ciclo.</p>';
   return `
     <div class="space-y-2">
-      ${ejercicios.map(dibujarEjercicio).join('')}
+      ${gruposDeCarga(r)
+        .map((g) => (g.superserie ? dibujarSuperserie(g) : dibujarEjercicio(g.ejercicios[0])))
+        .join('')}
       <p class="text-[10px] text-gray-500">Cada sesión se compara por su serie más pesada (sin peso cuenta como 0 kg) y sus repeticiones. El volumen es kg × repeticiones de las series hechas (no cuenta las que son por tiempo).</p>
     </div>`;
 }
@@ -201,8 +215,37 @@ function dibujarEjercicio(e) {
         <span data-ej-cambio class="font-black">${cambio}</span>
       </div>
       <p data-ej-detalle class="text-[11px] text-gray-400">${e.sesiones} ${e.sesiones === 1 ? 'sesión' : 'sesiones'} · ${e.seriesHechas} ${e.seriesHechas === 1 ? 'serie hecha' : 'series hechas'}${e.mejor !== null ? ` · mejor ${kg(e.mejor)}` : ''}${e.volumen > 0 ? ` · volumen ${Math.round(e.volumen).toLocaleString('es-AR')} kg` : ''}</p>
+      ${dibujarObservaciones(e.observaciones, 'data-ej-observaciones')}
       ${dibujarSesionesDelEjercicio(e.detalle ?? [])}
     </div>`;
+}
+
+/** Los ejercicios de una superserie juntos, con lo que escribió el alumno de la superserie entera. */
+function dibujarSuperserie({ superserie, ejercicios }) {
+  return `
+    <div data-superserie-reporte class="rounded-lg border border-dashed border-neonRed/70 p-2 space-y-2">
+      <p data-ss-titulo class="text-[11px] font-black uppercase tracking-wider text-neonRed px-1"><i class="fa-solid fa-link mr-1"></i>Superserie</p>
+      ${ejercicios.map(dibujarEjercicio).join('')}
+      ${dibujarObservaciones(superserie.observaciones, 'data-ss-observaciones')}
+    </div>`;
+}
+
+/** Lo que escribió el alumno: cada nota con su semana, día y fecha. */
+function dibujarObservaciones(observaciones = [], atributo) {
+  if (!observaciones.length) return '';
+  return `
+      <div ${atributo} class="space-y-1.5 rounded-lg bg-sky-950/30 border border-sky-900 p-2">
+        <p class="text-[10px] uppercase font-bold text-sky-300"><i class="fa-regular fa-comment mr-1"></i>Observaciones del alumno</p>
+        ${observaciones
+          .map(
+            (o) => `
+        <div class="text-xs">
+          <p class="text-[11px] text-gray-400">${esc(textoDeSesion(o))}${o.superserie ? ` · superserie ${esc(o.superserie)}` : ''}</p>
+          <p class="text-gray-100 whitespace-pre-line break-words">${esc(o.nota)}</p>
+        </div>`,
+          )
+          .join('')}
+      </div>`;
 }
 
 /** Texto de una sesión: «Semana 1 · Lunes 19/10». */

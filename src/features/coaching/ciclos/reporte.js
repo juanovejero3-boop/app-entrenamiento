@@ -49,6 +49,20 @@ function diasConEjercicios(plan) {
   );
 }
 
+/** Las superseries de un día: los ejercicios de un bloque con la misma letra (de a 2 o más), en orden. */
+function superseriesDelDia(dia) {
+  return dia.blocks.flatMap((bloque) => {
+    const porLetra = new Map();
+    for (const ej of bloque.exercises) {
+      if (ej.group) porLetra.set(ej.group, [...(porLetra.get(ej.group) ?? []), ej]);
+    }
+    return [...porLetra.values()].filter((miembros) => miembros.length >= 2);
+  });
+}
+
+/** El texto de una observación del alumno, o '' si no dejó nada. */
+const textoDeObservacion = (observaciones, clave) => String(observaciones[clave] ?? '').trim();
+
 /** Lo hecho de un ejercicio en una aparición (un día del plan). */
 function sesionDeEjercicio(ejercicio, registro) {
   const hechas = [];
@@ -88,8 +102,10 @@ function marcaDeSesion(hechas) {
  * @param {{ weeks: { name: string, days: { id: string, name: string, blocks: { exercises: { id: string, name: string }[] }[] }[] }[] }} plan
  * @param {Record<string, Record<string, { kg?: string, reps?: string, done?: boolean, skipped?: boolean }>>} registro
  * @param {Record<string, { fecha: string, estado: 'hecha' | 'omitida' }>} sesiones
+ * @param {Record<string, string>} [observaciones]  lo que escribió el alumno: por id de ejercicio, o por
+ *   «ss:id1|id2» para una superserie
  */
-export function calcularReporte(plan, registro, sesiones) {
+export function calcularReporte(plan, registro, sesiones, observaciones = {}) {
   const dias = diasConEjercicios(plan);
 
   // --- Días ---
@@ -138,21 +154,38 @@ export function calcularReporte(plan, registro, sesiones) {
   });
 
   // --- Carga por ejercicio, uniendo las apariciones por nombre ---
+  // Una superserie se reconoce por los nombres de sus ejercicios; cada ejercicio queda en la de su primera aparición
   const porNombre = new Map();
+  const superseries = new Map();
   for (const { dia, semana, ejercicios } of dias) {
+    const cuando = { semana: semana.name, dia: dia.name, fecha: sesiones[dia.id]?.fecha ?? null };
+    const superserieDe = new Map();
+    for (const miembros of superseriesDelDia(dia)) {
+      const nombres = miembros.map((m) => String(m.name ?? '').trim()).filter(Boolean);
+      if (nombres.length < 2) continue;
+      const clave = nombres.map(plano).join('|');
+      if (!superseries.has(clave)) superseries.set(clave, { clave, nombres, observaciones: [] });
+      const nota = textoDeObservacion(observaciones, `ss:${miembros.map((m) => m.id).join('|')}`);
+      if (nota) superseries.get(clave).observaciones.push({ ...cuando, nota });
+      for (const m of miembros) superserieDe.set(m.id, clave);
+    }
     for (const ej of ejercicios) {
       const clave = plano(ej.name ?? '');
       if (!clave) continue;
-      if (!porNombre.has(clave)) porNombre.set(clave, { nombre: ej.name.trim(), apariciones: [] });
-      porNombre.get(clave).apariciones.push({
-        semana: semana.name,
-        dia: dia.name,
-        fecha: sesiones[dia.id]?.fecha ?? null,
-        hechas: sesionDeEjercicio(ej, registro),
-      });
+      if (!porNombre.has(clave)) {
+        porNombre.set(clave, {
+          nombre: ej.name.trim(),
+          superserie: superserieDe.get(ej.id) ?? null,
+          observaciones: [],
+          apariciones: [],
+        });
+      }
+      const nota = textoDeObservacion(observaciones, ej.id);
+      if (nota) porNombre.get(clave).observaciones.push({ ...cuando, nota });
+      porNombre.get(clave).apariciones.push({ ...cuando, hechas: sesionDeEjercicio(ej, registro) });
     }
   }
-  const ejercicios = [...porNombre.values()].map(({ nombre, apariciones }) => {
+  const ejercicios = [...porNombre.values()].map(({ nombre, superserie, observaciones: notas, apariciones }) => {
     const conDetalle = apariciones.filter((a) => a.hechas.length);
     const conSeries = conDetalle.map((a) => a.hechas);
     const marcas = conSeries.map(marcaDeSesion).filter(Boolean);
@@ -166,6 +199,8 @@ export function calcularReporte(plan, registro, sesiones) {
       .reduce((suma, s) => (s.kg > 0 && s.repsTotal > 0 ? suma + s.kg * s.repsTotal : suma), 0);
     return {
       nombre,
+      superserie,
+      observaciones: notas,
       sesiones: conSeries.length,
       seriesHechas: conSeries.reduce((suma, hechas) => suma + hechas.length, 0),
       volumen: redondear(volumen),
@@ -188,14 +223,52 @@ export function calcularReporte(plan, registro, sesiones) {
     };
   });
 
+  // Una superserie con menos de 2 ejercicios propios (cambió de compañeros entre semanas) no se muestra como tal:
+  // sus ejercicios van solos y sus observaciones pasan al primero que quedó, diciendo con quién iba
+  const superseriesFinales = [];
+  for (const ss of superseries.values()) {
+    const propios = ejercicios.filter((e) => e.superserie === ss.clave);
+    if (propios.length >= 2) {
+      superseriesFinales.push(ss);
+      continue;
+    }
+    for (const e of propios) e.superserie = null;
+    const destino = propios[0] ?? ejercicios.find((e) => plano(e.nombre) === plano(ss.nombres[0]));
+    destino?.observaciones.push(...ss.observaciones.map((o) => ({ ...o, superserie: ss.nombres.join(' + ') })));
+  }
+
   return {
     dias: diasResumen,
     series: seriesResumen,
     semanas,
     ejercicios,
+    superseries: superseriesFinales,
     desde: fechas[0] ?? null,
     hasta: fechas.at(-1) ?? null,
   };
+}
+
+/**
+ * Los ejercicios del reporte listos para mostrar: los de una misma superserie juntos (en el lugar del primero) y
+ * los demás de a uno. Un reporte guardado antes de las superseries queda todo de a uno.
+ * @returns {{ superserie: { clave: string, nombres: string[], observaciones: object[] } | null, ejercicios: object[] }[]}
+ */
+export function gruposDeCarga({ ejercicios, superseries = [] }) {
+  const grupos = [];
+  const porClave = new Map();
+  for (const e of ejercicios) {
+    const superserie = e.superserie ? superseries.find((ss) => ss.clave === e.superserie) : null;
+    if (!superserie) {
+      grupos.push({ superserie: null, ejercicios: [e] });
+    } else if (porClave.has(superserie.clave)) {
+      porClave.get(superserie.clave).ejercicios.push(e);
+    } else {
+      const grupo = { superserie, ejercicios: [e] };
+      porClave.set(superserie.clave, grupo);
+      grupos.push(grupo);
+    }
+  }
+  return grupos;
 }
 
 const subioPeso = (e) => e.cambioKg !== null && e.cambioKg > 0;

@@ -27,8 +27,8 @@ const hecha = (kg, reps = '8') => ({ kg, reps, done: true, skipped: false });
 const hecho = (fecha) => ({ fecha, terminadaEn: `${fecha}T20:00:00.000Z`, estado: 'hecha' });
 
 /** El plan de prueba (superserie A: Press banca + Remo, y Fondos) con la semana 2 igual a la 1 pero con ids propios. */
-function planDeDosSemanas() {
-  const plan = planCompleto({ superserie: false });
+function planDeDosSemanas({ superserie = false } = {}) {
+  const plan = planCompleto({ superserie });
   const copia = structuredClone(plan.weeks[0]);
   copia.id = 'w2';
   copia.name = 'Semana 2';
@@ -42,11 +42,18 @@ function planDeDosSemanas() {
   plan.weeks[1] = copia;
   return plan;
 }
-async function abrirReporte({ registro = {}, sesiones = {}, estado = 'activo', plan = planDeDosSemanas() } = {}) {
+async function abrirReporte({
+  registro = {},
+  sesiones = {},
+  observaciones = {},
+  estado = 'activo',
+  plan = planDeDosSemanas(),
+} = {}) {
   await sembrarPlan(ALUMNO.id, plan);
   await guardarRegistroDe(ALUMNO.id, registro);
   await guardarSesionesDe(ALUMNO.id, sesiones);
   const [ciclo] = await repo.listarCiclos(ALUMNO.id);
+  for (const [clave, nota] of Object.entries(observaciones)) await repo.guardarObservacion(ciclo.id, clave, nota);
   await abrirReporteDelCiclo(content, ALUMNO, { ...ciclo, estado }, { alVolver });
 }
 const resumen = (clave) => texto($(`[data-resumen="${clave}"]`));
@@ -251,6 +258,47 @@ describe('reporte del ciclo: carga por ejercicio', () => {
     await abrirReporte({ plan, registro: { e3: { 1: hecha('20') } } });
     const nombre = $$('[data-ej-nombre]').find((n) => n.textContent === 'Fondos');
     expect(nombre.title).toBe('Fondos - Pecho, tríceps');
+  });
+});
+
+describe('reporte del ciclo: superseries y observaciones del alumno', () => {
+  const tarjetaDe = (nombre) =>
+    $$('[data-ejercicio-reporte]').find((t) => t.querySelector('[data-ej-nombre]').textContent === nombre);
+
+  it('los ejercicios de una superserie van juntos en un mismo recuadro', async () => {
+    await abrirReporte({ plan: planDeDosSemanas({ superserie: true }) });
+    const superseries = $$('[data-superserie-reporte]');
+    expect(superseries).toHaveLength(1);
+    expect(texto(superseries[0].querySelector('[data-ss-titulo]'))).toMatch(/superserie/i);
+    expect([...superseries[0].querySelectorAll('[data-ej-nombre]')].map((n) => n.textContent)).toEqual([
+      'Press banca',
+      'Remo con barra',
+    ]);
+    expect(tarjetaDe('Fondos').closest('[data-superserie-reporte]')).toBeNull();
+  });
+
+  it('sin superseries no hay recuadros de superserie', async () => {
+    await abrirReporte();
+    expect($$('[data-superserie-reporte]')).toHaveLength(0);
+  });
+
+  it('cada observación del alumno aparece en su ejercicio o su superserie, con la semana y el día', async () => {
+    await abrirReporte({
+      plan: planDeDosSemanas({ superserie: true }),
+      sesiones: { d1: hecho('2026-10-19') },
+      observaciones: {
+        e3: 'Me molestó el codo',
+        'e3-s2': '<img src=x onerror=alert(1)>',
+        'ss:e1|e2': 'Muy cansado',
+      },
+    });
+    const fondos = texto(tarjetaDe('Fondos').querySelector('[data-ej-observaciones]'));
+    expect(fondos).toContain('Semana 1 · Lunes - Torso 19/10');
+    expect(fondos).toContain('Me molestó el codo');
+    expect(fondos).toContain('<img src=x onerror=alert(1)>');
+    expect($('[data-ej-observaciones] img')).toBeNull();
+    expect(texto($('[data-superserie-reporte] [data-ss-observaciones]'))).toContain('Muy cansado');
+    expect(tarjetaDe('Press banca').querySelector('[data-ej-observaciones]')).toBeNull();
   });
 });
 

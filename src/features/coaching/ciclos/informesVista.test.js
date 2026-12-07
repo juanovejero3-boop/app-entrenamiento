@@ -166,22 +166,26 @@ describe('informes: el borrador', () => {
     expect($('[data-informe-notas]').textContent).toMatch(/no hay notas/i);
   });
 
-  it('trae las observaciones del alumno de esas semanas, por semana, día y ejercicio', async () => {
+  it('cada observación del alumno de esas semanas aparece en la tarjeta de su ejercicio', async () => {
     await abrir();
     await repo.guardarObservacion(cicloId, 'e1', 'Me molestó el codo');
     await repo.guardarObservacion(cicloId, 'e1-s3', 'De la semana 3');
     await repo.guardarObservacion(cicloId, 'e1-s2', '<img src=x onerror=alert(1)>');
     await reabrir();
     await tocar('[data-click="informeNuevo"]');
-    const obs = $('[data-informe-observaciones]');
+    expect($('[data-informe-observaciones]')).toBeNull(); // ya no va aparte
+    const press = $$('[data-informe-numeros] [data-ejercicio-reporte]').find(
+      (t) => t.querySelector('[data-ej-nombre]').textContent === 'Press banca',
+    );
+    const obs = press.querySelector('[data-ej-observaciones]');
     expect(obs.textContent).toContain('Me molestó el codo');
-    expect(obs.textContent).toContain('Press banca');
+    expect(obs.textContent).toContain('Semana 1');
     expect(obs.textContent).toContain('<img src=x onerror=alert(1)>');
     expect(obs.querySelector('img')).toBeNull();
     expect(obs.textContent).not.toContain('De la semana 3');
 
     await elegirSemanas(4, 4);
-    expect($('[data-informe-observaciones]').textContent).toMatch(/no dejó observaciones/i);
+    expect($('[data-ej-observaciones]')).toBeNull();
   });
 
   it('cambiar las semanas no borra la conclusión que se está escribiendo; «Todo el ciclo» elige todas', async () => {
@@ -271,7 +275,8 @@ describe('informes: generar', () => {
     expect(fila.snapshot).toMatchObject({ desde: 1, hasta: 2, alumno: 'Franco Soria', notasEnPdf: true });
     expect(fila.snapshot.reporte.dias).toMatchObject({ total: 2, hechos: 1, omitidos: 1, pendientes: 0 });
     expect(fila.snapshot.notas[0].dias[0].notas[0].nota).toBe('No vino, viaje');
-    expect(fila.snapshot.observaciones[0].dias[0].items[0]).toEqual({ titulo: 'Press banca', nota: 'Pesado el press' });
+    const press = fila.snapshot.reporte.ejercicios.find((e) => e.nombre === 'Press banca');
+    expect(press.observaciones).toEqual([expect.objectContaining({ semana: 'Semana 1', nota: 'Pesado el press' })]);
 
     expect(pdf).toHaveBeenCalledTimes(1);
     expect(pdf.mock.calls[0]).toEqual([fila.snapshot, 'Hay que sostener la frecuencia']);

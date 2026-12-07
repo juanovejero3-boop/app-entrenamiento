@@ -155,14 +155,8 @@ describe('PDF del informe de seguimiento (sale de la foto guardada)', () => {
       alumno: ALUMNO,
       desde,
       hasta,
-      reporte: calcularReporte(planDeSemanas(plan, desde, hasta), registro, sesiones),
+      reporte: calcularReporte(planDeSemanas(plan, desde, hasta), registro, sesiones, { p1: 'Me molestó el codo' }),
       notas: notasDeSemanas(plan, notas, desde, hasta),
-      observaciones: [
-        {
-          semana: 'Semana 1',
-          dias: [{ dia: 'Lunes', items: [{ titulo: 'Press banca', nota: 'Me molestó el codo' }] }],
-        },
-      ],
       fecha: '2026-11-06',
       ...extra,
     });
@@ -196,17 +190,47 @@ describe('PDF del informe de seguimiento (sale de la foto guardada)', () => {
     expect(t).not.toContain('Fuera del rango');
   });
 
-  it('las observaciones del alumno van siempre, con su día y ejercicio', () => {
+  it('las observaciones del alumno van con su ejercicio, con la semana y el día', () => {
     const t = textoDe(docInforme(foto(1, 1), 'x'));
-    expect(t).toMatch(/observaciones del alumno/i);
-    expect(t).toContain('Press banca');
-    expect(t).toContain('Me molestó el codo');
-    expect(textoDe(docInforme(foto(1, 1, { observaciones: [] }), 'x'))).not.toMatch(/observaciones del alumno/i);
+    expect(t).toMatch(/Semana 1 · Lunes 19\/10: Me molestó el codo/);
   });
 
-  it('un informe generado antes de las observaciones (sin ese dato) sale igual', () => {
-    const vieja = foto(1, 1);
-    delete vieja.observaciones;
-    expect(textoDe(docInforme(vieja, 'x'))).not.toMatch(/observaciones del alumno/i);
+  it('un informe generado con las observaciones aparte (antes de este cambio) las sigue mostrando', () => {
+    const vieja = {
+      ...foto(1, 1),
+      observaciones: [
+        { semana: 'Semana 1', dias: [{ dia: 'Lunes', items: [{ titulo: 'Remo', nota: 'Me dolió la espalda' }] }] },
+      ],
+    };
+    const t = textoDe(docInforme(vieja, 'x'));
+    expect(t).toMatch(/observaciones del alumno/i);
+    expect(t).toContain('Me dolió la espalda');
+  });
+
+  it('los ejercicios de una superserie van juntos, con lo que escribió el alumno de la superserie', () => {
+    const conSuperserie = {
+      ...plan,
+      weeks: [
+        semana(1, {
+          id: 'd1',
+          name: 'Lunes',
+          blocks: [
+            {
+              id: 'b1',
+              type: 'fuerza',
+              exercises: [
+                { ...ej('p1', 'Press banca'), group: 'A' },
+                ej('k1', 'Plancha'),
+                { ...ej('r1', 'Remo'), group: 'A' },
+              ],
+            },
+          ],
+        }),
+      ],
+    };
+    const reporte = calcularReporte(conSuperserie, registro, sesiones, { 'ss:p1|r1': 'Muy cansado' });
+    const t = textoDe(docInforme({ ...foto(1, 1), reporte }, 'x'));
+    expect(t).toMatch(/Superserie: Press banca \+ Remo/);
+    expect(t).toMatch(/Semana 1 · Lunes 19\/10: Muy cansado/);
   });
 });

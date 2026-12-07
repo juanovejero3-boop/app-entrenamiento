@@ -15,7 +15,7 @@ import {
 } from '../pdf/documento.js';
 import { rangoDelPlan } from '../entrenamiento/plan.js';
 import { textoDeSemanas } from './informes.js';
-import { cambioDelEjercicio, mayoresMejoras, textoDeCarga, textoDeSeries } from './reporte.js';
+import { cambioDelEjercicio, gruposDeCarga, mayoresMejoras, textoDeCarga, textoDeSeries } from './reporte.js';
 
 const ESTADOS = { activo: 'En curso', finalizado: 'Finalizado', borrador: 'Borrador' };
 
@@ -101,36 +101,79 @@ function semanas({ semanas: lista }) {
 
 const COLOR_CAMBIO = { sube: '#15803d', baja: COLOR.rojo, mixto: '#b45309', igual: COLOR.gris };
 
-function ejercicios({ ejercicios: lista }) {
-  if (!lista.length) return [];
+/** Una fila de la tabla de carga: el ejercicio, de qué peso a qué peso fue, el cambio, las series y el volumen. */
+function filaDeCarga(e) {
+  const delta = cambioDelEjercicio(e);
+  const inicio = textoDeCarga(e.primero, e.repsTextoPrimero ?? e.repsPrimero);
+  const peso =
+    e.primero === null
+      ? 'Sin pesos'
+      : delta
+        ? `${inicio} a ${textoDeCarga(e.ultimo, e.repsTextoUltimo ?? e.repsUltimo)}`
+        : inicio;
+  const cambio = delta
+    ? { text: delta.texto, bold: true, alignment: 'center', color: COLOR_CAMBIO[delta.tendencia] }
+    : { text: 'Sin comparación', color: COLOR.grisClaro, fontSize: 8, alignment: 'center' };
+  return [
+    celdaNombre(
+      nombreCorto(e.nombre),
+      e.mejor !== null ? `Mejor ${kg(e.mejor)} · ${plural(e.sesiones, 'sesión', 'sesiones')}` : '',
+    ),
+    { text: peso },
+    cambio,
+    { text: String(e.seriesHechas), alignment: 'center' },
+    { text: e.volumen > 0 ? `${Math.round(e.volumen).toLocaleString('es-AR')} kg` : '—', alignment: 'center' },
+  ];
+}
+
+const COLUMNAS_DE_CARGA = 5;
+/** Una celda que ocupa toda la fila de la tabla de carga (pdfmake pide las celdas tapadas vacías). */
+const filaEntera = (celda) => [
+  { ...celda, colSpan: COLUMNAS_DE_CARGA },
+  ...Array.from({ length: COLUMNAS_DE_CARGA - 1 }, () => ({})),
+];
+/** «Semana 1 · Lunes 19/10». */
+const textoDeCuando = (o) => `${o.semana} · ${o.dia}${o.fecha ? ` ${diaYMes(o.fecha)}` : ''}`;
+
+/** Lo que escribió el alumno de un ejercicio o superserie, debajo de su fila. */
+function filaDeObservaciones(observaciones = []) {
+  if (!observaciones.length) return [];
+  return [
+    filaEntera({
+      stack: [
+        { text: 'Observaciones del alumno', bold: true, fontSize: 7, color: COLOR.gris },
+        ...observaciones.map((o) => ({
+          text: `${textoDeCuando(o)}${o.superserie ? ` (superserie ${o.superserie})` : ''}: ${o.nota}`,
+          fontSize: 8,
+          italics: true,
+        })),
+      ],
+      margin: [8, 0, 0, 0],
+    }),
+  ];
+}
+
+function ejercicios(reporte) {
+  if (!reporte.ejercicios.length) return [];
   return [
     // En hoja nueva: así el título nunca queda solo al pie de la página anterior, separado de su tabla
     tituloSeccion('Carga por ejercicio', { pageBreak: 'before' }),
     tabla(
       ['Ejercicio', 'Peso (inicio a fin)', 'Cambio', 'Series', 'Volumen'],
-      lista.map((e) => {
-        const delta = cambioDelEjercicio(e);
-        const inicio = textoDeCarga(e.primero, e.repsTextoPrimero ?? e.repsPrimero);
-        const peso =
-          e.primero === null
-            ? 'Sin pesos'
-            : delta
-              ? `${inicio} a ${textoDeCarga(e.ultimo, e.repsTextoUltimo ?? e.repsUltimo)}`
-              : inicio;
-        const cambio = delta
-          ? { text: delta.texto, bold: true, alignment: 'center', color: COLOR_CAMBIO[delta.tendencia] }
-          : { text: 'Sin comparación', color: COLOR.grisClaro, fontSize: 8, alignment: 'center' };
-        return [
-          celdaNombre(
-            nombreCorto(e.nombre),
-            e.mejor !== null ? `Mejor ${kg(e.mejor)} · ${plural(e.sesiones, 'sesión', 'sesiones')}` : '',
-          ),
-          { text: peso },
-          cambio,
-          { text: String(e.seriesHechas), alignment: 'center' },
-          { text: e.volumen > 0 ? `${Math.round(e.volumen).toLocaleString('es-AR')} kg` : '—', alignment: 'center' },
-        ];
-      }),
+      gruposDeCarga(reporte).flatMap(({ superserie, ejercicios: miembros }) => [
+        ...(superserie
+          ? [
+              filaEntera({
+                text: `Superserie: ${superserie.nombres.map(nombreCorto).join(' + ')}`,
+                bold: true,
+                fontSize: 9,
+                color: COLOR.rojo,
+              }),
+            ]
+          : []),
+        ...miembros.flatMap((e) => [filaDeCarga(e), ...filaDeObservaciones(e.observaciones)]),
+        ...filaDeObservaciones(superserie?.observaciones),
+      ]),
       ['*', 95, 80, 35, 60],
     ),
     {
@@ -143,8 +186,11 @@ function ejercicios({ ejercicios: lista }) {
 }
 
 /** Todas las series de cada sesión, por ejercicio: lo que hizo el alumno sin resumir. */
-function detallePorSesion({ ejercicios: lista }) {
-  const conDetalle = lista.filter((e) => e.detalle?.length);
+function detallePorSesion(reporte) {
+  // En el mismo orden que la carga: los de una superserie juntos
+  const conDetalle = gruposDeCarga(reporte)
+    .flatMap((g) => g.ejercicios)
+    .filter((e) => e.detalle?.length);
   if (!conDetalle.length) return [];
   return [
     tituloSeccion('Detalle por sesión'),
@@ -225,7 +271,8 @@ function notasDelCoach(grupos) {
   ];
 }
 
-/** Lo que dejó escrito el alumno, por semana, día y ejercicio. */
+/** Lo que dejó escrito el alumno, por semana, día y ejercicio: solo en los informes generados antes de que las
+ * observaciones fueran con cada ejercicio. */
 function observacionesDelAlumno(grupos = []) {
   if (!grupos.length) return [];
   return [

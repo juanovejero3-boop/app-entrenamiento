@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { calcularReporte, cambioDelEjercicio, mayoresMejoras, textoDeCarga, textoDeSeries } from './reporte.js';
+import {
+  calcularReporte,
+  cambioDelEjercicio,
+  gruposDeCarga,
+  mayoresMejoras,
+  textoDeCarga,
+  textoDeSeries,
+} from './reporte.js';
 
 const ej = (id, name, sets = '3', extra = {}) => ({ id, name, sets, reps: '8', ...extra });
 const dia = (id, name, ...ejercicios) => ({
@@ -323,6 +330,94 @@ describe('calcularReporte: carga por ejercicio', () => {
   it('un ejercicio sin nombre no entra', () => {
     const sinNombre = { weeks: [semana(1, dia('d1', 'Lunes', ej('x', '  ')))] };
     expect(calcularReporte(sinNombre, {}, {}).ejercicios).toEqual([]);
+  });
+});
+
+describe('calcularReporte: superseries y observaciones del alumno', () => {
+  // Press y Remo van en superserie (grupo A) con Plancha suelta en el medio; Curl tiene la letra B solo
+  const conSuperserie = {
+    weeks: [1, 2].map((n) =>
+      semana(
+        n,
+        dia(
+          `d${n}`,
+          'Lunes',
+          ej(`p${n}`, 'Press', '2', { group: 'A' }),
+          ej(`k${n}`, 'Plancha', '2'),
+          ej(`r${n}`, 'Remo', '2', { group: 'A' }),
+          ej(`c${n}`, 'Curl', '2', { group: 'B' }),
+        ),
+      ),
+    ),
+  };
+  const sesiones = { d1: hecho('2026-10-19'), d2: hecho('2026-10-26') };
+
+  it('marca los ejercicios que van en superserie y los agrupa en el lugar del primero', () => {
+    const r = calcularReporte(conSuperserie, {}, sesiones);
+    const [press, plancha, remo, curl] = r.ejercicios;
+    expect(press.superserie).toBeTruthy();
+    expect(remo.superserie).toBe(press.superserie);
+    expect(plancha.superserie).toBeNull();
+    expect(curl.superserie).toBeNull(); // una letra sola no es superserie
+    expect(r.superseries).toEqual([{ clave: press.superserie, nombres: ['Press', 'Remo'], observaciones: [] }]);
+    expect(gruposDeCarga(r).map((g) => [g.superserie?.nombres ?? null, g.ejercicios.map((e) => e.nombre)])).toEqual([
+      [
+        ['Press', 'Remo'],
+        ['Press', 'Remo'],
+      ],
+      [null, ['Plancha']],
+      [null, ['Curl']],
+    ]);
+  });
+
+  it('cada observación va con su ejercicio o su superserie, con la semana, el día y la fecha', () => {
+    const obs = {
+      p1: '  Pesado ',
+      'ss:p1|r1': 'Muy cansado',
+      k2: 'Bien',
+      'ss:p2|r2': 'Mejor',
+      c1: '   ',
+      r9: 'otro ciclo',
+    };
+    const r = calcularReporte(conSuperserie, {}, sesiones, obs);
+    const [press, plancha, remo, curl] = r.ejercicios;
+    expect(press.observaciones).toEqual([{ semana: 'Semana 1', dia: 'Lunes', fecha: '2026-10-19', nota: 'Pesado' }]);
+    expect(plancha.observaciones).toEqual([{ semana: 'Semana 2', dia: 'Lunes', fecha: '2026-10-26', nota: 'Bien' }]);
+    expect(remo.observaciones).toEqual([]);
+    expect(curl.observaciones).toEqual([]);
+    expect(r.superseries[0].observaciones).toEqual([
+      { semana: 'Semana 1', dia: 'Lunes', fecha: '2026-10-19', nota: 'Muy cansado' },
+      { semana: 'Semana 2', dia: 'Lunes', fecha: '2026-10-26', nota: 'Mejor' },
+    ]);
+  });
+
+  it('si la superserie cambia entre semanas, el ejercicio queda en la primera y no se pierde ninguna observación', () => {
+    const cambia = {
+      weeks: [
+        semana(1, dia('d1', 'Lunes', ej('p1', 'Press', '2', { group: 'A' }), ej('r1', 'Remo', '2', { group: 'A' }))),
+        semana(2, dia('d2', 'Lunes', ej('p2', 'Press', '2', { group: 'A' }), ej('f2', 'Fondos', '2', { group: 'A' }))),
+      ],
+    };
+    const r = calcularReporte(cambia, {}, sesiones, { 'ss:p2|f2': 'Duro' });
+    expect(gruposDeCarga(r).map((g) => g.ejercicios.map((e) => e.nombre))).toEqual([['Press', 'Remo'], ['Fondos']]);
+    // Fondos quedó solo: la observación de su superserie va con él, diciendo con quién iba
+    expect(r.ejercicios[2].observaciones).toEqual([
+      { semana: 'Semana 2', dia: 'Lunes', fecha: '2026-10-26', nota: 'Duro', superserie: 'Press + Fondos' },
+    ]);
+  });
+
+  it('sin observaciones, las listas quedan vacías', () => {
+    const r = calcularReporte(plan, {}, {});
+    expect(r.ejercicios.every((e) => e.observaciones.length === 0)).toBe(true);
+    expect(r.superseries).toEqual([]);
+  });
+
+  it('un reporte guardado antes (sin superseries) se agrupa de a un ejercicio', () => {
+    const viejo = { ejercicios: [{ nombre: 'Press' }, { nombre: 'Remo' }] };
+    expect(gruposDeCarga(viejo)).toEqual([
+      { superserie: null, ejercicios: [{ nombre: 'Press' }] },
+      { superserie: null, ejercicios: [{ nombre: 'Remo' }] },
+    ]);
   });
 });
 

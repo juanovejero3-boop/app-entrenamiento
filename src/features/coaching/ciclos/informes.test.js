@@ -3,7 +3,6 @@ import {
   armarFoto,
   cerrarPendientes,
   notasDeSemanas,
-  observacionesDeSemanas,
   pendientesDeSemanas,
   planDeSemanas,
   rangoDeSemanas,
@@ -93,32 +92,6 @@ describe('notasDeSemanas', () => {
   });
 });
 
-describe('observacionesDeSemanas', () => {
-  it('trae las observaciones del alumno de esas semanas, por semana y día, en el orden del plan', () => {
-    const obs = { s2: 'Me dolió la rodilla', p1: 'Liviano', 'ss:p2|s2': 'Muy cansado', p3: 'fuera', s1: '  ' };
-    expect(observacionesDeSemanas(plan, obs, 1, 2)).toEqual([
-      { semana: 'Semana 1', dias: [{ dia: 'Lunes', items: [{ titulo: 'Press', nota: 'Liviano' }] }] },
-      {
-        semana: 'Semana 2',
-        dias: [
-          {
-            dia: 'Lunes',
-            items: [
-              { titulo: 'Superserie: Press + Sentadilla', nota: 'Muy cansado' },
-              { titulo: 'Sentadilla', nota: 'Me dolió la rodilla' },
-            ],
-          },
-        ],
-      },
-    ]);
-  });
-
-  it('sin observaciones devuelve una lista vacía', () => {
-    expect(observacionesDeSemanas(plan, {}, 1, 4)).toEqual([]);
-    expect(observacionesDeSemanas(plan, undefined, 1, 4)).toEqual([]);
-  });
-});
-
 describe('pendientes y cerrarlos al generar', () => {
   const registro = { p1: { 1: hecha(), 2: { kg: '', reps: '', done: false, skipped: true } }, s1: { 1: hecha() } };
   const sesiones = { d1: hecho('2026-10-19') };
@@ -173,7 +146,6 @@ describe('armarFoto', () => {
       hasta: 4,
       reporte,
       notas,
-      observaciones: [{ semana: 'Semana 1', dias: [] }],
       fecha: '2026-12-06',
       notasEnPdf: true,
     });
@@ -188,11 +160,10 @@ describe('armarFoto', () => {
       rango: { inicio: '19/10/2026', fin: '15/11/2026' },
       reporte,
       notas,
-      observaciones: [{ semana: 'Semana 1', dias: [] }],
       notasEnPdf: true,
     });
     expect(
       armarFoto({ plan, alumno: { email: 'a@x.com' }, desde: 1, hasta: 2, reporte, notas: [], fecha: 'f' }),
-    ).toMatchObject({ alumno: 'a@x.com', cierre: false, notasEnPdf: false, observaciones: [] });
+    ).toMatchObject({ alumno: 'a@x.com', cierre: false, notasEnPdf: false });
   });
 });

@@ -1,7 +1,8 @@
 // Pantalla «Informes» de un ciclo (la ve el coach desde la lista de ciclos del alumno).
 //   - Lista: los informes del ciclo (borradores y generados) y «Nuevo informe», que propone las 2 semanas que
 //     siguen al último generado (o todas, para el de cierre, si ya se informó todo).
-//   - Borrador: elegir las semanas, ver sus números, las observaciones del alumno y las notas del coach de esas semanas, y escribir la conclusión.
+//   - Borrador: elegir las semanas, ver sus números (con las observaciones del alumno en cada ejercicio) y las notas
+//     del coach de esas semanas, y escribir la conclusión.
 //   - Generar: con confirmación, lo que quedó sin marcar en esas semanas pasa a no entrenado / no hecho, se congela
 //     la foto de los números y se abre el PDF. Un informe generado ya no se edita: se mira su PDF o se borra.
 // Pensada para el celular: tarjetas y secciones plegables.
@@ -16,7 +17,6 @@ import {
   armarFoto,
   cerrarPendientes,
   notasDeSemanas,
-  observacionesDeSemanas,
   pendientesDeSemanas,
   planDeSemanas,
   rangoDeSemanas,
@@ -188,7 +188,7 @@ function dibujarEditor() {
   const { desde, hasta } = editando;
   const plan = ciclo.plan;
   const rango = rangoDeSemanas(plan, desde, hasta);
-  const reporte = calcularReporte(planDeSemanas(plan, desde, hasta), registro, sesiones);
+  const reporte = calcularReporte(planDeSemanas(plan, desde, hasta), registro, sesiones, observaciones);
   const pendientes = pendientesDeSemanas(plan, registro, sesiones, desde, hasta);
   const cuerpo =
     reporte.dias.total === 0
@@ -214,7 +214,6 @@ function dibujarEditor() {
       ${dibujarPendientes(pendientes)}
     </div>
     <div data-informe-numeros class="space-y-4">${cuerpo}</div>
-    ${dibujarObservaciones(observacionesDeSemanas(plan, observaciones, desde, hasta))}
     ${dibujarNotas(notasDeSemanas(plan, notas, desde, hasta))}
     <div class="bg-cyberCard p-4 rounded-xl border border-gray-800 space-y-3">
       <label class="block space-y-1">
@@ -241,35 +240,6 @@ function dibujarPendientes({ dias, series }) {
   return `<p data-informe-pendientes class="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-900 rounded-lg p-2">
       <i class="fa-solid fa-triangle-exclamation mr-1"></i>Sin marcar en estas semanas: ${partes.join(' y ')}. Al generar el informe pasan a no entrenados / no hechos.
     </p>`;
-}
-
-function dibujarObservaciones(grupos) {
-  const cuerpo = grupos.length
-    ? grupos
-        .map(
-          (g) => `
-      <div data-observaciones-semana="${esc(g.semana)}" class="space-y-2">
-        <p class="text-sm font-bold text-white">${esc(g.semana)}</p>
-        ${g.dias
-          .flatMap((d) =>
-            d.items.map(
-              (i) => `
-          <article class="bg-black/40 rounded-lg border border-gray-800 p-3 space-y-1">
-            <p class="text-[11px] text-gray-400"><span class="font-bold text-gray-200">${esc(d.dia)}</span> · ${esc(i.titulo)}</p>
-            <p class="text-sm text-gray-100 whitespace-pre-line break-words">${esc(i.nota)}</p>
-          </article>`,
-            ),
-          )
-          .join('')}
-      </div>`,
-        )
-        .join('')
-    : '<p class="text-xs text-gray-500 italic">El alumno no dejó observaciones en estas semanas.</p>';
-  return `
-    <section data-informe-observaciones class="bg-cyberCard rounded-xl border border-gray-800 p-4 space-y-3">
-      <h3 class="font-bold text-neonRed uppercase tracking-wide text-sm">Observaciones del alumno</h3>
-      ${cuerpo}
-    </section>`;
 }
 
 function dibujarNotas(grupos) {
@@ -414,9 +384,8 @@ async function generar() {
       alumno,
       desde,
       hasta,
-      reporte: calcularReporte(planDeSemanas(plan, desde, hasta), cerrado.registro, cerrado.sesiones),
+      reporte: calcularReporte(planDeSemanas(plan, desde, hasta), cerrado.registro, cerrado.sesiones, observaciones),
       notas: notasDeSemanas(plan, notas, desde, hasta),
-      observaciones: observacionesDeSemanas(plan, observaciones, desde, hasta),
       fecha: hoy,
       notasEnPdf,
     });
