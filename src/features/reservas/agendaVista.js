@@ -43,6 +43,7 @@ const claseFecha = `${claseInput} min-w-0 relative cursor-pointer [&::-webkit-ca
 
 const DURACIONES = [15, 20, 30, 45, 60];
 const DESCANSOS = [0, 10, 15, 20, 30, 45, 60];
+const PAUSAS = [15, 30, 45, 60, 90, 120];
 const HORAS = Array.from({ length: ((22 - 6) * 60) / 30 + 1 }, (_, i) => {
   const minutos = 6 * 60 + i * 30;
   return `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
@@ -84,8 +85,8 @@ const PESTANAS = [
   { id: 'horarios', nombre: 'Horarios' },
   { id: 'grupales', nombre: 'Grupales' },
 ];
-/** @type {{ desde: string, hasta: string, duracionMin: number, descansoMin: number }} */
-let borrador = { desde: '08:30', hasta: '19:30', duracionMin: 30, descansoMin: 30 };
+/** @type {{ desde: string, hasta: string, duracionMin: number, descansoMin: number, pausaDesde: string, pausaMin: number }} */
+let borrador = { desde: '08:30', hasta: '19:30', duracionMin: 30, descansoMin: 30, pausaDesde: '', pausaMin: 60 };
 
 function guardar() {
   guardarAgenda(jornadas, turnos);
@@ -256,6 +257,7 @@ function panelDias() {
           </button>
           <div data-cuerpo-dia ${abierto ? '' : 'hidden'} class="px-3 pb-3 space-y-2">
             <div class="grid grid-cols-3 gap-2">${huecosHtml(horas, ocupados)}</div>
+            ${avisoDePausa(j)}
             ${ocupados.length ? `<ul class="space-y-1">${ocupados.map(filaTurno).join('')}</ul>` : ''}
           </div>
         </div>`;
@@ -267,7 +269,7 @@ function panelDias() {
   const ocupados = turnos.filter((t) => t.agendaId === agendaId && t.fecha === fecha);
   if (!fecha) return '<p class="text-sm text-gray-400">Elegí una fecha y generá sus horarios.</p>';
   if (!jornada) return '<p data-sin-generar class="text-sm text-gray-400">Este día todavía no tiene horarios.</p>';
-  return `<div data-huecos class="grid grid-cols-3 gap-2">${huecosHtml(horas, ocupados)}</div>${
+  return `<div data-huecos class="grid grid-cols-3 gap-2">${huecosHtml(horas, ocupados)}</div>${avisoDePausa(jornada)}${
     ocupados.length ? `<ul class="space-y-1">${ocupados.map(filaTurno).join('')}</ul>` : ''
   }`;
 }
@@ -314,7 +316,16 @@ function tomarBorrador(origen) {
     hasta: origen.hasta,
     duracionMin: origen.duracionMin,
     descansoMin: origen.descansoMin,
+    pausaDesde: origen.pausaDesde || '',
+    pausaMin: origen.pausaMin || 60,
   };
+}
+
+/** «Pausa de 12:00 a 13:00» debajo de los horarios del día, si tiene. */
+function avisoDePausa(jornada) {
+  if (!jornada?.pausaDesde || !(jornada.pausaMin > 0)) return '';
+  const fin = aHora(aMinutos(jornada.pausaDesde) + jornada.pausaMin);
+  return `<p data-pausa-del-dia class="text-[11px] text-amber-300"><i class="fa-solid fa-mug-hot mr-1"></i>Pausa de ${esc(jornada.pausaDesde)} a ${esc(fin)}</p>`;
 }
 
 function pestanas() {
@@ -363,8 +374,10 @@ function panelHorarios() {
           <label class="text-[10px] text-gray-400 uppercase font-bold">Hasta la hora<select data-change="agendaCampo" data-campo="hasta" class="${claseInput}">${opciones(HORAS, borrador.hasta)}</select></label>
           <label class="text-[10px] text-gray-400 uppercase font-bold">Duración (min)<select data-change="agendaCampo" data-campo="duracionMin" class="${claseInput}">${opciones(DURACIONES, borrador.duracionMin)}</select></label>
           <label class="text-[10px] text-gray-400 uppercase font-bold">Descanso (min)<select data-change="agendaCampo" data-campo="descansoMin" class="${claseInput}">${opciones(DESCANSOS, borrador.descansoMin)}</select></label>
+          <label class="text-[10px] text-gray-400 uppercase font-bold">Pausa desde<select data-change="agendaCampo" data-campo="pausaDesde" class="${claseInput}"><option value="" ${borrador.pausaDesde ? '' : 'selected'}>Sin pausa</option>${HORAS.map((h) => `<option value="${h}" ${h === borrador.pausaDesde ? 'selected' : ''}>${h}</option>`).join('')}</select></label>
+          <label class="text-[10px] text-gray-400 uppercase font-bold">Pausa (min)<select data-change="agendaCampo" data-campo="pausaMin" ${borrador.pausaDesde ? '' : 'disabled'} class="${claseInput} disabled:opacity-40">${opciones(PAUSAS, borrador.pausaMin)}</select></label>
         </div>
-        <p class="text-[11px] text-gray-500">El descanso queda bloqueado después de cada llamada.</p>
+        <p class="text-[11px] text-gray-500">El descanso queda bloqueado después de cada llamada. En la pausa no se ofrecen llamadas: la siguiente arranca cuando termina.</p>
         <button type="button" data-click="agendaGenerar" class="w-full py-2 rounded-lg bg-neonRed text-white text-xs font-bold uppercase tracking-wider">Generar horarios</button>
       </div>
       <div class="bg-cyberCard p-4 rounded-xl border border-gray-800 space-y-3">

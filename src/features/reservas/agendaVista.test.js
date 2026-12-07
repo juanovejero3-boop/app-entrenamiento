@@ -172,6 +172,40 @@ describe('agenda de prueba', () => {
     expect(raiz.textContent).toContain('hasta 12:00');
   });
 
+  it('con una pausa elegida, no ofrece llamadas en la pausa y sigue cuando termina', () => {
+    montarAgenda(raiz);
+    irA('horarios');
+    cambiar($('[data-change="agendaFecha"]'), SABADO);
+    expect($('[data-campo="pausaDesde"]').value).toBe(''); // arranca sin pausa
+    expect([...$('[data-campo="pausaMin"]').options].map((o) => o.value)).toEqual([
+      '15',
+      '30',
+      '45',
+      '60',
+      '90',
+      '120',
+    ]);
+    cambiar($('[data-campo="pausaDesde"]'), '12:00');
+    cambiar($('[data-campo="pausaMin"]'), '60');
+    $('[data-click="agendaGenerar"]').click();
+
+    expect(horas()).toContain('11:30'); // termina justo a las 12
+    expect(horas()).not.toContain('12:30');
+    expect(horas()).toContain('13:00');
+    expect(horas()).toContain('14:00');
+    expect($('[data-pausa-del-dia]').textContent).toContain('12:00 a 13:00');
+    expect(leerAgenda().jornadas[0]).toMatchObject({ pausaDesde: '12:00', pausaMin: 60 });
+  });
+
+  it('sin pausa no muestra el aviso de pausa del día', () => {
+    montarAgenda(raiz);
+    irA('horarios');
+    cambiar($('[data-change="agendaFecha"]'), SABADO);
+    $('[data-click="agendaGenerar"]').click();
+    expect($('[data-pausa-del-dia]')).toBeNull();
+    expect($('[data-campo="pausaMin"]').disabled).toBe(true);
+  });
+
   it('generar un día no abre otro', () => {
     montarAgenda(raiz);
     irA('horarios');

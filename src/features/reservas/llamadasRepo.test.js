@@ -190,6 +190,55 @@ describe('repo de llamadas', () => {
     expect((await crearRepoLlamadas(cliente).leerScript('head')).propio).toBe(true);
   });
 
+  it('la pausa del día se guarda y se lee; sin pausa viaja vacía', async () => {
+    const upserts = [];
+    const aperturas = [
+      {
+        agenda: 'seguimiento',
+        fecha: '2026-12-20',
+        desde: '08:30:00',
+        hasta: '19:30:00',
+        duracion_min: 30,
+        descanso_min: 30,
+        pausa_desde: '12:00:00',
+        pausa_min: 60,
+      },
+      {
+        agenda: 'seguimiento',
+        fecha: '2026-12-21',
+        desde: '08:30:00',
+        hasta: '19:30:00',
+        duracion_min: 30,
+        descanso_min: 30,
+        pausa_desde: null,
+        pausa_min: 0,
+      },
+    ];
+    const cliente = {
+      from: (tabla) => ({
+        upsert: (filas) => (upserts.push(...filas), Promise.resolve({ data: null, error: null })),
+        select: () => Promise.resolve({ data: tabla === 'call_openings' ? aperturas : [], error: null }),
+      }),
+    };
+    const repo = crearRepoLlamadas(cliente);
+    const base = { agendaId: 'seguimiento', desde: '08:30', hasta: '19:30', duracionMin: 30, descansoMin: 30 };
+    await repo.guardarJornadas([
+      { ...base, fecha: '2026-12-20', pausaDesde: '12:00', pausaMin: 60 },
+      { ...base, fecha: '2026-12-21', pausaDesde: '', pausaMin: 60 },
+      { ...base, fecha: '2026-12-22' }, // jornada guardada antes de que existiera la pausa
+    ]);
+    expect(upserts.map((f) => [f.pausa_desde, f.pausa_min])).toEqual([
+      ['12:00', 60],
+      [null, 0],
+      [null, 0],
+    ]);
+    const { jornadas } = await repo.leer('admin');
+    expect(jornadas.map((j) => [j.pausaDesde, j.pausaMin])).toEqual([
+      ['12:00', 60],
+      ['', 0],
+    ]);
+  });
+
   it('los días que abre el coach quedan a su nombre', async () => {
     const upserts = [];
     const cliente = {

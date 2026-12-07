@@ -19,7 +19,17 @@ function aJornada(fila) {
     hasta: horaCorta(fila.hasta),
     duracionMin: fila.duracion_min,
     descansoMin: fila.descanso_min,
+    pausaDesde: fila.pausa_desde ? horaCorta(fila.pausa_desde) : '',
+    pausaMin: fila.pausa_min ?? 0,
   };
+}
+
+/** La pausa como va a la base: sin hora de inicio (o de 0 minutos) no hay pausa. */
+function pausaParaGuardar(jornada) {
+  const minutos = Number(jornada.pausaMin) || 0;
+  return jornada.pausaDesde && minutos > 0
+    ? { pausa_desde: jornada.pausaDesde, pausa_min: minutos }
+    : { pausa_desde: null, pausa_min: 0 };
 }
 
 function aTurno(fila) {
@@ -73,7 +83,9 @@ export function crearRepoLlamadas(cliente) {
   return {
     async leer(rol) {
       const aperturas = datos(
-        await cliente.from('call_openings').select('agenda, fecha, desde, hasta, duracion_min, descanso_min'),
+        await cliente
+          .from('call_openings')
+          .select('agenda, fecha, desde, hasta, duracion_min, descanso_min, pausa_desde, pausa_min'),
       );
       const grupales = rol === 'anon' ? [] : datos(await cliente.from('group_calls').select('id, fecha, hora, enlace'));
       if (rol === 'admin') {
@@ -100,6 +112,7 @@ export function crearRepoLlamadas(cliente) {
         hasta: jornada.hasta,
         duracion_min: jornada.duracionMin,
         descanso_min: jornada.descansoMin,
+        ...pausaParaGuardar(jornada),
       }));
       if (filas.length) datos(await cliente.from('call_openings').upsert(filas, { onConflict: 'agenda,fecha' }));
       const actuales = datos(await cliente.from('call_openings').select('id, agenda, fecha'));

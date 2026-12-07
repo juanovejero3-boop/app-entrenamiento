@@ -16,6 +16,11 @@ const MIGRACION_AVISO = readFileSync(
   'utf8',
 );
 
+const MIGRACION_PAUSA = readFileSync(
+  new URL('../../../supabase/migrations/20261208000000_llamadas_pausa.sql', import.meta.url),
+  'utf8',
+);
+
 const COACH = '00000000-0000-0000-0000-00000000000c';
 const ANA = '00000000-0000-0000-0000-0000000000a1';
 const LUIS = '00000000-0000-0000-0000-0000000000a2';
@@ -41,6 +46,8 @@ beforeAll(async () => {
   await db.exec(MIGRACION);
   await db.exec(MIGRACION_SCRIPT);
   await db.exec(MIGRACION_AVISO);
+  await db.exec(MIGRACION_PAUSA);
+  await db.exec(MIGRACION_PAUSA); // se puede aplicar de nuevo
 }, 60_000);
 
 afterAll(() => db.close());
@@ -172,6 +179,34 @@ describe('esquema de llamadas', () => {
     await expect(como(ANA, `update public.call_signals set updated_at = now()`)).rejects.toThrow();
     const sigue = await db.query(`select id from public.call_signals`);
     expect(sigue.rows.map((fila) => fila.id)).toEqual(['llamadas']);
+  });
+
+  it('un día abierto guarda su pausa; sin pausa queda vacía, y una pausa absurda no entra', async () => {
+    await como(
+      COACH,
+      `insert into public.call_openings (agenda, fecha, desde, hasta, duracion_min, descanso_min, pausa_desde, pausa_min)
+       values ('seguimiento', '2026-12-20', '08:30', '19:30', 30, 30, '12:00', 60)`,
+    );
+    await como(
+      COACH,
+      `insert into public.call_openings (agenda, fecha, desde, hasta, duracion_min, descanso_min)
+       values ('seguimiento', '2026-12-21', '08:30', '19:30', 30, 30)`,
+    );
+    const { rows } = await como(
+      ANA,
+      'select fecha::text, pausa_desde::text, pausa_min from public.call_openings order by fecha',
+    );
+    expect(rows).toEqual([
+      { fecha: '2026-12-20', pausa_desde: '12:00:00', pausa_min: 60 },
+      { fecha: '2026-12-21', pausa_desde: null, pausa_min: 0 },
+    ]);
+    await expect(
+      como(
+        COACH,
+        `insert into public.call_openings (agenda, fecha, desde, hasta, duracion_min, descanso_min, pausa_desde, pausa_min)
+         values ('seguimiento', '2026-12-22', '08:30', '19:30', 30, 30, '12:00', 600)`,
+      ),
+    ).rejects.toThrow(/check/i);
   });
 
   it('el aviso entra en Realtime y la migración se puede repetir', async () => {

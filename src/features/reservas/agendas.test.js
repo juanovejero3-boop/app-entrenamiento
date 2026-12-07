@@ -99,3 +99,43 @@ describe('huecos de una jornada generada', () => {
     expect(huecosDeJornada(viernes, [], [viernes])[0]).toBe('08:30');
   });
 });
+
+describe('pausa de la jornada', () => {
+  // 30 de llamada + 30 de descanso: 08:30, 09:30, 10:30, 11:30, 12:30…
+  const conPausa = (pausaDesde, pausaMin) => ({ ...seguimiento, pausaDesde, pausaMin });
+
+  it('no ofrece llamadas que se pisen con la pausa y sigue justo cuando termina', () => {
+    const jornada = conPausa('12:00', 60);
+    const horas = huecosDeJornada(jornada, [], [jornada]);
+    expect(horas.slice(0, 6)).toEqual(['08:30', '09:30', '10:30', '11:30', '13:00', '14:00']);
+  });
+
+  it('una llamada que termina justo cuando empieza la pausa entra', () => {
+    const jornada = conPausa('12:00', 60);
+    expect(huecosDeJornada(jornada, [], [jornada])).toContain('11:30'); // 11:30 a 12:00
+  });
+
+  it('una pausa que arranca en medio de una llamada la saca', () => {
+    const jornada = conPausa('11:45', 30);
+    const horas = huecosDeJornada(jornada, [], [jornada]);
+    expect(horas).not.toContain('11:30');
+    expect(horas.slice(0, 5)).toEqual(['08:30', '09:30', '10:30', '12:15', '13:15']);
+  });
+
+  it('sin pausa (o de 0 minutos) es como antes', () => {
+    const sin = huecosDeJornada(seguimiento, [], [seguimiento]);
+    expect(huecosDeJornada(conPausa('', 60), [], [seguimiento])).toEqual(sin);
+    expect(huecosDeJornada(conPausa('12:00', 0), [], [seguimiento])).toEqual(sin);
+  });
+
+  it('una pausa fuera del horario no cambia nada', () => {
+    expect(huecosDeJornada(conPausa('21:00', 60), [], [seguimiento])).toEqual(
+      huecosDeJornada(seguimiento, [], [seguimiento]),
+    );
+  });
+
+  it('los valores iniciales vienen sin pausa', () => {
+    expect(valoresIniciales().seguimiento).toMatchObject({ pausaDesde: '', pausaMin: 60 });
+    expect(valoresIniciales().primera).toMatchObject({ pausaDesde: '', pausaMin: 60 });
+  });
+});
